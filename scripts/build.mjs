@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -15,6 +16,8 @@ const toolAlpacaPost = {
   path: 'blog/toolalpaca-accuracy-retention/',
   date: '2026-11-27'
 };
+const toolAlpacaExplorer = fs.readFileSync(path.join(ROOT, 'src/blog/toolalpaca-explorer.html'), 'utf8');
+const toolAlpacaExplorerUrl = `explorer.html?v=${createHash('sha256').update(toolAlpacaExplorer).digest('hex').slice(0, 12)}`;
 
 function escapeHtml(str = '') {
   return String(str)
@@ -750,8 +753,8 @@ function buildToolAlpacaPost() {
       <h1>${escapeHtml(toolAlpacaPost.title)}</h1>
       <p class="doc-subtitle">${escapeHtml(toolAlpacaPost.description)}</p>
       <p class="doc-meta"><time datetime="${toolAlpacaPost.date}">November 27, 2026</time> · Sten Rüdiger</p>
-      <iframe class="blog-chart" src="explorer.html" title="Interactive ToolAlpaca accuracy and retention chart" scrolling="no"></iframe>
-      <p><a href="explorer.html">Open the full-width chart</a></p>
+      <iframe class="blog-chart" src="${toolAlpacaExplorerUrl}" title="Interactive ToolAlpaca accuracy and retention chart" scrolling="no"></iframe>
+      <p><a href="${toolAlpacaExplorerUrl}">Open the full-width chart</a></p>
       <div class="prose">${html}</div>
     </article>`
   });
@@ -958,7 +961,7 @@ fs.copyFileSync(path.join(ROOT, 'src/app.js'), path.join(PUBLIC_DIR, 'assets/app
 writeOut('index.html', buildHomePage());
 writeOut('blog/index.html', buildBlogIndex());
 writeOut(`${toolAlpacaPost.path}index.html`, buildToolAlpacaPost());
-writeOut(`${toolAlpacaPost.path}explorer.html`, fs.readFileSync(path.join(ROOT, 'src/blog/toolalpaca-explorer.html'), 'utf8'));
+writeOut(`${toolAlpacaPost.path}explorer.html`, toolAlpacaExplorer);
 fs.copyFileSync(path.join(ROOT, 'src/blog/social-chart.png'), path.join(PUBLIC_DIR, toolAlpacaPost.path, 'social-chart.png'));
 writeOut('case-studies/index.html', buildCaseStudiesIndex());
 caseStudies.forEach((cs, idx) => {
