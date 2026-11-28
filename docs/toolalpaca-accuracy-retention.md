@@ -1,6 +1,6 @@
 ## What the chart measures
 
-We fine-tuned Qwen2.5-7B-Instruct to produce tool calls on [ToolAlpaca](https://arxiv.org/abs/2306.05301). The horizontal axis shows accuracy on the released questions, which were held out from training. The vertical axis shows average accuracy on five general benchmarks we use to measure how much of the model’s prior capability it retains. Each filled marker is one run. The open diamond marks unadapted Instruct.
+We fine-tuned Qwen2.5-7B-Instruct to produce tool calls on [ToolAlpaca](https://arxiv.org/abs/2306.05301). The horizontal axis shows accuracy on the released questions, which were held out from training. The vertical axis shows average accuracy on five general benchmarks we use to measure how much of the model’s prior capability it retains. Light markers show individual runs. Dark markers show eight-run means. The open diamond marks unadapted Instruct.
 
 ## What MiCA changes
 
