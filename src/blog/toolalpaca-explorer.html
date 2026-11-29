@@ -108,7 +108,7 @@ const count = document.getElementById("nearby-count");
 const enabled = new Set(Object.keys(methods));
 const ranks = [...new Set(points.map(point => point.rank).filter(Boolean))].sort((a, b) => a - b);
 const selectedRanks = new Set();
-const isVisible = p => enabled.has(p.method) && (p.rank === null || !selectedRanks.size || selectedRanks.has(p.rank));
+const isVisible = p => enabled.has(p.method) && (!selectedRanks.size || selectedRanks.has(p.rank));
 const number = new Intl.NumberFormat("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const bounds = {
   left: Math.floor(Math.min(...points.map(p => p.accuracy)) / 5) * 5 - .7,
@@ -293,9 +293,16 @@ function applyFilters() {
   }
   const hasCurves = drawFrontiers();
   const visible = points.filter(isVisible).length;
+  if (!visible) {
+    const available = [...new Set(points.filter(p => selectedRanks.has(p.rank)).map(p => methods[p.method][0]))];
+    legend.textContent = available.length
+      ? "Enable " + available.join(" or ") + " to see points at the selected ranks."
+      : "Select a method to show its points.";
+    return;
+  }
   legend.textContent = visible + " points · Light markers show individual runs. Dark markers show eight-run means." +
     (hasCurves ? " · Pareto curves connect nondominated eight-run means" : "") +
-    (enabled.has("full-ft") ? " · Full fine-tuning is shown at 58% retention and above." : "");
+    (enabled.has("full-ft") && !selectedRanks.size ? " · Full fine-tuning is shown at 58% retention and above." : "");
 }
 
 for (const [method, [label, color]] of Object.entries(methods)) {
