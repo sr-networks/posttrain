@@ -56,8 +56,8 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
 .params dd { margin: 0; font-weight: 600; }
 .meta { margin: .65rem 0 0; }
 .legend { margin: .65rem 0 0 .15rem; }
-.rank-key { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .85rem; margin: .35rem 0 0 .15rem; }
-.rank-example { display: inline-flex; align-items: center; gap: .35rem; font-variant-numeric: tabular-nums; }
+.rank-key { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .35rem 0 0 .15rem; }
+.rank-example { gap: .35rem; padding: .24rem .48rem; font-variant-numeric: tabular-nums; }
 .rank-example .symbol { width: var(--marker-size); }
 .nearby { margin-top: .75rem; display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
 .nearby button { background: #f3f7fa; border: 1px solid #a7b7c4; border-radius: .35rem; padding: .24rem .45rem; font-size: .8rem; }
@@ -82,7 +82,7 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
         <div class="tip" id="tip" aria-hidden="true" hidden></div>
       </section>
       <p class="legend" id="legend"></p>
-      <div class="legend rank-key" id="rank-key" aria-label="Marker size by rank"><span>Rank</span></div>
+      <div class="legend rank-key" id="rank-key" role="group" aria-label="Rank filters"><span>Rank</span></div>
     </div>
     <aside class="panel details" aria-label="Point details">
       <h2>Point details</h2>
@@ -106,6 +106,9 @@ const details = document.getElementById("details");
 const nearby = document.getElementById("nearby");
 const count = document.getElementById("nearby-count");
 const enabled = new Set(Object.keys(methods));
+const ranks = [...new Set(points.map(point => point.rank).filter(Boolean))].sort((a, b) => a - b);
+const selectedRanks = new Set();
+const isVisible = p => enabled.has(p.method) && (p.rank === null || !selectedRanks.size || selectedRanks.has(p.rank));
 const number = new Intl.NumberFormat("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const bounds = {
   left: Math.floor(Math.min(...points.map(p => p.accuracy)) / 5) * 5 - .7,
@@ -161,7 +164,7 @@ function select(p, pin = false) {
   details.append(parameters);
   if (p.job) details.append(node("p", "meta", "Slurm job " + p.job));
   if (pin) {
-    neighbors = [p, ...points.filter(other => other !== p && enabled.has(other.method) &&
+    neighbors = [p, ...points.filter(other => other !== p && isVisible(other) &&
       Math.hypot((position.x(other.accuracy) - position.x(p.accuracy)) * area.clientWidth,
         (position.y(other.retention) - position.y(p.retention)) * area.clientHeight) < 15)];
   }
@@ -234,9 +237,29 @@ const markers = points.map(p => {
   return marker;
 });
 
+function visibleFrontiers() {
+  if (!selectedRanks.size) return frontiers;
+  const filtered = {};
+  for (const method of enabled) {
+    const means = points.filter(p => p.method === method && p.count === 8 && isVisible(p));
+    means.sort((a, b) => b.accuracy - a.accuracy || b.retention - a.retention);
+    let bestRetention = -Infinity;
+    const curve = [];
+    for (const p of means) {
+      if (p.retention > bestRetention) {
+        curve.push([p.accuracy, p.retention]);
+        bestRetention = p.retention;
+      }
+    }
+    if (curve.length > 1) filtered[method] = curve.reverse();
+  }
+  return filtered;
+}
+
 function drawFrontiers() {
   area.querySelectorAll(".segment").forEach(element => element.remove());
-  for (const [method, curve] of Object.entries(frontiers)) {
+  let drawn = false;
+  for (const [method, curve] of Object.entries(visibleFrontiers())) {
     if (!enabled.has(method)) continue;
     for (let i = 1; i < curve.length; i++) {
       const [x, y] = curve[i - 1], [nextX, nextY] = curve[i];
@@ -248,24 +271,30 @@ function drawFrontiers() {
       segment.style.transform = "rotate(" + Math.atan2(dy, dx) + "rad)";
       mark(segment, {accuracy: x, retention: y});
       area.prepend(segment);
+      drawn = true;
     }
   }
+  return drawn;
 }
 new ResizeObserver(drawFrontiers).observe(area);
 
 const legend = document.getElementById("legend");
 function applyFilters() {
-  markers.forEach(marker => { marker.hidden = !enabled.has(marker.point.method); });
-  if (pinnedPoint && !enabled.has(pinnedPoint.method)) pinnedPoint = null;
-  if (focusedPoint && !enabled.has(focusedPoint.method)) {
+  markers.forEach(marker => { marker.hidden = !isVisible(marker.point); });
+  if (pinnedPoint && !isVisible(pinnedPoint)) pinnedPoint = null;
+  if (pinnedPoint) {
+    select(pinnedPoint, true);
+    tip.hidden = true;
+  } else if (focusedPoint && !isVisible(focusedPoint)) {
     focusedPoint = pinnedPoint = null;
     details.replaceChildren(node("p", "subline", "Select a point on the chart."));
     nearby.hidden = tip.hidden = true;
+    markers.forEach(marker => marker.setAttribute("aria-pressed", "false"));
   }
-  drawFrontiers();
-  const visible = points.filter(p => enabled.has(p.method)).length;
+  const hasCurves = drawFrontiers();
+  const visible = points.filter(isVisible).length;
   legend.textContent = visible + " points · Light markers show individual runs. Dark markers show eight-run means." +
-    (Object.keys(frontiers).length ? " · Pareto curves connect nondominated eight-run means" : "") +
+    (hasCurves ? " · Pareto curves connect nondominated eight-run means" : "") +
     (enabled.has("full-ft") ? " · Full fine-tuning is shown at 54% retention and above." : "");
 }
 
@@ -283,14 +312,32 @@ for (const [method, [label, color]] of Object.entries(methods)) {
   });
   document.getElementById("filters").append(filter);
 }
-for (const rank of [...new Set(points.map(point => point.rank).filter(Boolean))].sort((a, b) => a - b)) {
-  const example = node("span", "rank-example mica-direct");
-  example.style.setProperty("--marker-size", rankSize(rank));
-  example.style.setProperty("--method", methods["mica-direct"][1]);
-  const symbol = node("span", "symbol");
-  symbol.setAttribute("aria-hidden", "true");
-  example.append(symbol, document.createTextNode(rank));
-  document.getElementById("rank-key").append(example);
+const rankButtons = new Map();
+for (const rank of [null, ...ranks]) {
+  const button = node("button", "filter rank-example mica-direct");
+  button.type = "button";
+  button.setAttribute("aria-label", rank === null ? "All ranks" : "Rank " + rank);
+  button.setAttribute("aria-pressed", String(rank === null));
+  if (rank !== null) {
+    button.style.setProperty("--marker-size", rankSize(rank));
+    button.style.setProperty("--method", methods["mica-direct"][1]);
+    const symbol = node("span", "symbol");
+    symbol.setAttribute("aria-hidden", "true");
+    button.append(symbol);
+  }
+  button.append(document.createTextNode(rank === null ? "All" : rank));
+  rankButtons.set(rank, button);
+  button.addEventListener("click", () => {
+    if (rank === null) selectedRanks.clear();
+    else if (selectedRanks.has(rank)) selectedRanks.delete(rank);
+    else selectedRanks.add(rank);
+    if (selectedRanks.size === ranks.length) selectedRanks.clear();
+    for (const [value, filter] of rankButtons) {
+      filter.setAttribute("aria-pressed", String(value === null ? !selectedRanks.size : selectedRanks.has(value)));
+    }
+    applyFilters();
+  });
+  document.getElementById("rank-key").append(button);
 }
 for (const [id, delta] of [["previous", -1], ["next", 1]]) {
   document.getElementById(id).addEventListener("click", () => {
