@@ -6,7 +6,7 @@
 <title>MiCA · ToolAlpaca results</title>
 <link rel="icon" href="data:,">
 <style>
-:root { font-family: "Avenir Next", "Segoe UI", sans-serif; color: #152737; background: #eef2f5; line-height: 1.5; --lr-epochs-light: #e99586; --lr-epochs-dark: #831816; }
+:root { font-family: "Avenir Next", "Segoe UI", sans-serif; color: #152737; background: #eef2f5; line-height: 1.5; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 main { max-width: 86rem; margin: auto; padding: clamp(1rem, 4vw, 3.5rem); }
@@ -36,8 +36,6 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
 .point:focus-visible, .point:hover, .point[aria-pressed=true] { z-index: 5; background: #e0edf7; border-radius: 50%; outline: 1px solid #315b79; }
 .symbol { display: inline-block; width: .64rem; aspect-ratio: 1; background: var(--method); flex: none; }
 .single .symbol { background: color-mix(in srgb, var(--method) 57%, white); }
-.point[data-lr-epochs] .symbol { background: color-mix(in oklab, var(--lr-epochs-light), var(--lr-epochs-dark) var(--lr-epochs-darkness)); }
-.point.mean[data-lr-epochs] .symbol { outline: 2px solid var(--lr-epochs-dark); }
 .point[data-ranked] .symbol { width: var(--marker-size); }
 .mica-direct .symbol { clip-path: polygon(50% 0,100% 100%,0 100%); }
 .paired-direct .symbol { clip-path: polygon(0 0,100% 0,50% 100%); }
@@ -61,9 +59,6 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
 .rank-key { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .35rem 0 0 .15rem; }
 .rank-example { gap: .35rem; padding: .24rem .48rem; font-variant-numeric: tabular-nums; }
 .rank-example .symbol { width: var(--marker-size); }
-.lr-epochs-key:not([hidden]) { display: flex; flex-wrap: wrap; gap: .3rem .65rem; align-items: center; }
-.lr-epochs-scale { display: inline-flex; align-items: center; gap: .4rem; font-variant-numeric: tabular-nums; }
-.lr-epochs-ramp { display: inline-block; width: 5rem; height: .65rem; border-radius: .2rem; background: linear-gradient(90deg in oklab, var(--lr-epochs-light), var(--lr-epochs-dark)); }
 .nearby { margin-top: .75rem; display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
 .nearby button { background: #f3f7fa; border: 1px solid #a7b7c4; border-radius: .35rem; padding: .24rem .45rem; font-size: .8rem; }
 .nearby[hidden], .tip[hidden], .point[hidden] { display: none; }
@@ -88,10 +83,6 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
       </section>
       <p class="legend" id="legend"></p>
       <div class="legend rank-key" id="rank-key" role="group" aria-label="Rank filters"><span>Rank</span></div>
-      <p class="legend lr-epochs-key" id="lr-epochs-key" hidden>
-        <span>LoRA rank 256 uses darker red for larger learning rate × epochs.</span>
-        <span class="lr-epochs-scale" aria-label="Logarithmic color scale"><span id="lr-epochs-min"></span><span class="lr-epochs-ramp" aria-hidden="true"></span><span id="lr-epochs-max"></span></span>
-      </p>
     </div>
     <aside class="panel details" aria-label="Point details">
       <h2>Point details</h2>
@@ -118,11 +109,6 @@ const enabled = new Set(Object.keys(methods));
 const ranks = [...new Set(points.map(point => point.rank).filter(Boolean))].sort((a, b) => a - b);
 const selectedRanks = new Set();
 const isVisible = p => enabled.has(p.method) && (!selectedRanks.size || selectedRanks.has(p.rank));
-const isRank256LoRA = p => p.method === "lora-direct" && p.rank === 256;
-const lrTimesEpochs = p => p.lr * p.epochs;
-const coloredProducts = points.filter(isRank256LoRA).map(lrTimesEpochs);
-const minProduct = Math.min(...coloredProducts);
-const maxProduct = Math.max(...coloredProducts);
 const number = new Intl.NumberFormat("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const bounds = {
   left: Math.floor(Math.min(...points.map(p => p.accuracy)) / 5) * 5 - .7,
@@ -140,8 +126,6 @@ const position = {
 const pct = val => number.format(val) + "%";
 const metric = (value, se) => pct(value) + (se == null ? "" : " ± " + se.toFixed(2) + " pp SE");
 const lr = val => val === null ? "—" : val.toExponential().replace("e+", "e");
-document.getElementById("lr-epochs-min").textContent = coloredProducts.length ? lr(minProduct) : "";
-document.getElementById("lr-epochs-max").textContent = coloredProducts.length ? lr(maxProduct) : "";
 function type(p) {
   if (p.count === 0) return "Reference";
   if (p.count === 1) return "Seed " + p.seed;
@@ -174,9 +158,7 @@ function select(p, pin = false) {
   }
   details.append(metrics);
   const parameters = node("dl", "params");
-  const hyperparameters = [["Learning rate", lr(p.lr)], ["Epochs", p.epochs], ["Rank", p.rank], ["Alpha", p.alpha]];
-  if (isRank256LoRA(p)) hyperparameters.push(["Learning rate × epochs", lr(lrTimesEpochs(p))]);
-  for (const [label, value] of hyperparameters) {
+  for (const [label, value] of [["Learning rate", lr(p.lr)], ["Epochs", p.epochs], ["Rank", p.rank], ["Alpha", p.alpha]]) {
     const entry = node("div", "");
     entry.append(node("dt", "", label), node("dd", "", value ?? "—"));
     parameters.append(entry);
@@ -200,7 +182,6 @@ function hover(marker, p) {
     node("div", "", "Retention " + metric(p.retention, p.retentionSe)));
   if (p.count) tip.append(node("div", "", "LR " + lr(p.lr) + " · " + p.epochs +
     " Epochs" + (p.rank === null ? "" : " · Rank " + p.rank + " · α " + p.alpha)));
-  if (isRank256LoRA(p)) tip.append(node("div", "", "LR × epochs " + lr(lrTimesEpochs(p))));
   tip.hidden = false;
   const left = area.offsetLeft + marker.offsetLeft;
   const top = area.offsetTop + marker.offsetTop;
@@ -237,12 +218,6 @@ const markers = points.map(p => {
   marker.type = "button";
   marker.point = p;
   marker.style.setProperty("--method", methods[p.method][1]);
-  if (isRank256LoRA(p)) {
-    const darkness = minProduct === maxProduct ? .5
-      : Math.log(lrTimesEpochs(p) / minProduct) / Math.log(maxProduct / minProduct);
-    marker.dataset.lrEpochs = "";
-    marker.style.setProperty("--lr-epochs-darkness", 100 * darkness + "%");
-  }
   if (p.rank !== null) {
     const size = rankSize(p.rank);
     marker.dataset.ranked = "";
@@ -252,8 +227,7 @@ const markers = points.map(p => {
   marker.setAttribute("aria-label", methods[p.method][0] + ", " + type(p) + ", Accuracy " +
     pct(p.accuracy) + ", Retention " + pct(p.retention) +
     (p.count ? ", Learning rate " + lr(p.lr) + ", Epochs " + p.epochs +
-      (p.rank === null ? "" : ", Rank " + p.rank + ", Alpha " + p.alpha) : "") +
-    (isRank256LoRA(p) ? ", Learning rate times epochs " + lr(lrTimesEpochs(p)) : ""));
+      (p.rank === null ? "" : ", Rank " + p.rank + ", Alpha " + p.alpha) : ""));
   marker.setAttribute("aria-pressed", "false");
   marker.append(node("span", "symbol"));
   mark(marker, p);
@@ -322,7 +296,6 @@ function applyFilters() {
   }
   const hasCurves = drawFrontiers();
   const visible = points.filter(isVisible);
-  document.getElementById("lr-epochs-key").hidden = !visible.some(isRank256LoRA);
   if (!visible.length) {
     const available = [...new Set(points.filter(p => selectedRanks.has(p.rank)).map(p => methods[p.method][0]))];
     legend.textContent = available.length
@@ -330,7 +303,7 @@ function applyFilters() {
       : "Select a method to show its points.";
     return;
   }
-  legend.textContent = visible.length + " points · Dark or outlined markers show eight-run means. Other markers show individual runs or the unadapted reference." +
+  legend.textContent = visible.length + " points · Light markers show individual runs. Dark markers show eight-run means." +
     (hasCurves ? " · Pareto curves connect nondominated eight-run means" : "") +
     " · The chart shows retention of " + retentionFloor + "% and above.";
 }
