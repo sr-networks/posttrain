@@ -25,145 +25,49 @@ Our five benchmarks give a broad check of general knowledge, commonsense reasoni
 
 Run the same suite once on the unadapted model and automatically after training each candidate. Keep the prompts, scoring rules, and decoding settings fixed. Save the change from baseline for each capability alongside the average. For capabilities you must preserve, set a minimum acceptable score before tuning. We use EleutherAI’s [Language Model Evaluation Harness](https://github.com/EleutherAI/lm-evaluation-harness), which can evaluate a base checkpoint and its PEFT adapter and supports custom tasks.
 
-## Reproduce the ToolAlpaca training run
+## Train a MiCA adapter with PEFT
 
-The example uses the released ToolAlpaca snapshot from [Self-Distillation Fine-Tuning](https://github.com/idanshen/Self-Distillation/tree/d77573212fa0a3ae2eeb64b9b44db1c251f75e3e/data/tooluse_data). It downloads the original training file, checks its checksum, and reconstructs the same 3,932-example split used for the chart. The final training split reserves 12 tool groups for a separate internal test. The 97 released evaluation questions are stored in a separate file and are kept out of training.
-
-Run this on a BF16-capable CUDA GPU. The training job used Python 3.12 and PyTorch 2.11.0 with CUDA 12.8. The cluster ran PEFT revision `afffee4b`. This example uses the standard MiCA implementation available in the [PEFT 0.20.0 release](https://github.com/huggingface/peft/releases/tag/v0.20.0).
+This is the training skeleton for the rank-32 MiCA setting. Use PEFT 0.20.0 or later, which supports MiCA through `LoraConfig`. Put your training examples in `train.jsonl`, with a `prompt` and a `completion` in each row. TRL uses the prompt as context and trains on the completion. [TRL dataset formats](https://huggingface.co/docs/trl/sft_trainer#expected-dataset-type-and-format).
 
 ```bash
-python -m pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
-python -m pip install peft==0.20.0 transformers==5.15.1 trl==0.22.2 \
-  datasets==4.3.0 pyarrow==26.0.1 accelerate==1.15.0
+pip install "peft>=0.20.0" transformers trl datasets
 ```
 
 ```python
-import hashlib
-import unicodedata
-from urllib.request import urlopen
-
-import pyarrow as pa
-import torch
-from datasets import Dataset
-from peft import LoraConfig, get_peft_model
-from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback, set_seed
+from datasets import load_dataset
+from peft import LoraConfig
 from trl import SFTConfig, SFTTrainer
 
-MODEL_ID = "Qwen/Qwen2.5-7B-Instruct"
-MODEL_REVISION = "a09a35458c702b33eeacc393d103063234e8bc28"
-DATA_URL = (
-    "https://raw.githubusercontent.com/idanshen/Self-Distillation/"
-    "d77573212fa0a3ae2eeb64b9b44db1c251f75e3e/"
-    "data/tooluse_data/train_data/data-00000-of-00001.arrow"
-)
-DATA_SHA256 = "4388c30d0c1d9a470b91b40cf554a241aa522315793e0d51422a7436152402c6"
-SEED = 1001  # Use 1001 through 1008 for the eight-run comparison.
-
-
-def tool_group(row):
-    return " ".join(unicodedata.normalize("NFKC", row["name"]).split()).casefold()
-
-
-with urlopen(DATA_URL, timeout=90) as response:
-    raw = response.read()
-if hashlib.sha256(raw).hexdigest() != DATA_SHA256:
-    raise ValueError("The released ToolAlpaca training file has changed.")
-
-released = pa.ipc.open_stream(raw).read_all().to_pylist()
-groups = sorted(
-    {tool_group(row) for row in released},
-    key=lambda name: hashlib.sha256(f"mica-sst-validation-v1/tooluse/{name}".encode()).digest(),
-)
-test_groups = set(groups[12:24])
-training = [row for row in released if tool_group(row) not in test_groups]
-assert len(training) == 3932
-
-torch.backends.cuda.enable_cudnn_sdp(False)
-set_seed(SEED)
-tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION)
-if tokenizer.pad_token is None:
-    tokenizer.pad_token = tokenizer.eos_token
-
-encoded = []
-for row in training:
-    prompt = tokenizer.apply_chat_template(
-        [{"role": "user", "content": row["prompt"]}],
-        tokenize=False,
-        add_generation_prompt=True,
-    )
-    prefix = tokenizer(prompt, add_special_tokens=False).input_ids[-1024:]
-    reply = tokenizer("\n".join(row["golden_response"]), add_special_tokens=False).input_ids
-    reply = (reply + [tokenizer.eos_token_id])[:1024]
-    encoded.append({
-        "input_ids": prefix + reply,
-        "completion_mask": [0] * len(prefix) + [1] * len(reply),
-        "length": len(prefix) + len(reply),
-    })
-assert sum(row["length"] for row in encoded) == 2_741_251
-
-model = AutoModelForCausalLM.from_pretrained(
-    MODEL_ID, revision=MODEL_REVISION, dtype=torch.bfloat16, device_map={"": 0},
-)
-model.config.use_cache = False
-model = get_peft_model(model, LoraConfig(
-    task_type="CAUSAL_LM",
-    r=32,
-    lora_alpha=32,
-    target_modules=["q_proj", "v_proj"],
-    lora_dropout=0.05,
-    bias="none",
-    init_lora_weights="mica",
-))
-model.print_trainable_parameters()
-
-
-class RequireFiniteGradients(TrainerCallback):
-    def on_pre_optimizer_step(self, args, state, control, **kwargs):
-        finite = [
-            torch.isfinite(param.grad).all()
-            for param in model.parameters()
-            if param.requires_grad and param.grad is not None
-        ]
-        if not finite or not torch.stack(finite).all().item():
-            raise FloatingPointError(f"Invalid gradients before step {state.global_step + 1}")
-
+train = load_dataset("json", data_files="train.jsonl", split="train")
 
 trainer = SFTTrainer(
-    model=model,
-    processing_class=tokenizer,
-    train_dataset=Dataset.from_list(encoded),
-    callbacks=[RequireFiniteGradients()],
+    model="Qwen/Qwen2.5-7B-Instruct",
+    train_dataset=train,
+    peft_config=LoraConfig(
+        task_type="CAUSAL_LM",
+        init_lora_weights="mica",
+        target_modules=["q_proj", "v_proj"],
+        r=32,
+        lora_alpha=32,
+        lora_dropout=0.05,
+    ),
     args=SFTConfig(
-        output_dir=f"mica-toolalpaca-{SEED}",
-        completion_only_loss=True,
-        packing=False,
-        padding_free=False,
-        max_length=2048,
-        train_sampling_strategy="group_by_length",
-        length_column_name="length",
+        output_dir="mica-adapter",
         learning_rate=1e-4,
         num_train_epochs=2,
         per_device_train_batch_size=4,
         gradient_accumulation_steps=8,
-        gradient_checkpointing=False,
-        warmup_steps=0.1,
         lr_scheduler_type="cosine",
-        weight_decay=0.01,
-        max_grad_norm=1.0,
-        seed=SEED,
-        data_seed=SEED,
-        bf16=True,
-        save_strategy="no",
-        logging_steps=20,
-        logging_nan_inf_filter=False,
-        report_to="none",
+        warmup_steps=0.1,
+        completion_only_loss=True,
+        seed=1001,
     ),
 )
 trainer.train()
-trainer.save_model(f"mica-toolalpaca-{SEED}/adapter")
+trainer.save_model("mica-adapter")
 ```
 
-The example trains the rank-32 MiCA setting from the recipe. For the LoRA reference in the chart, set `init_lora_weights=True`, rank and alpha to 128, and the learning rate to 0.0008. Evaluate both adapters on the same tool-use questions and retention suite.
+For standard LoRA, set `init_lora_weights=True` and tune its learning rate separately. The chart used Qwen2.5-7B-Instruct at revision `a09a3545`, seeds 1001 through 1008, and 3,932 examples from the SDFT ToolAlpaca snapshot after reserving 12 tool groups for a separate internal test. We capped prompts and completions at 1,024 tokens each. The 97 released evaluation questions were held out. [ToolAlpaca data snapshot](https://github.com/idanshen/Self-Distillation/tree/d77573212fa0a3ae2eeb64b9b44db1c251f75e3e/data/tooluse_data).
 
 [Explore the individual runs and hyperparameters in the interactive ToolAlpaca chart](../toolalpaca-accuracy-retention/).
 
