@@ -9,7 +9,8 @@ Knowledge distillation transfers behavioral competence from a high-capacity teac
 | Formulation | Trajectory Source | Supervision Signal | Sample & Compute Profile | Primary Limitation |
 | --- | --- | --- | --- | --- |
 | **Off-policy sequence distillation** | Teacher $\pi_T$ | Token cross-entropy on static teacher completions | Lowest training complexity; no online rollout loop | **Exposure bias** (student never observes recovery from its own state distribution); closed-API terms-of-service restrictions |
-| **On-policy distillation (OPD / GKD)** | Student $\pi_\theta$ | Per-token reverse KL divergence against teacher log-probabilities | $9\times$–$30\times$ fewer compute FLOPs than sparse outcome RL | Requires token-level logit/logprob access to a stronger teacher sharing a compatible tokenizer |
+| **On-policy distillation (OPD / GKD)** | Student $\pi_\theta$ | Per-token reverse KL divergence against single teacher log-probabilities | $9\times$–$30\times$ fewer compute FLOPs than sparse outcome RL | Requires token-level logit/logprob access to a stronger teacher sharing a compatible tokenizer |
+| **Multi-teacher on-policy distillation (MOPD)** | Student $\pi_\theta$ | Domain-routed per-token reverse KL against multiple RL-specialized teachers | Decouples per-domain RL from unified model integration | Token-budget imbalance across domain lengths and multi-step reward staleness (*arXiv:2608.19098*) |
 | **Context-conditioned self-distillation** | Student $\pi_\theta$ | Same model $\pi_\theta(\cdot \mid x, c)$ conditioned on demonstrations, critiques, or rubrics $c$ | No external larger teacher required | Weak OOD generalization and suppressed epistemic backtracking on complex reasoning (*arXiv:2610.18613*) |
 
 ---
@@ -30,11 +31,52 @@ Standard post-training presents a trade-off between **supervision density** and 
 **Computational efficiency.** Because every token receives a low-variance directional gradient from $\pi_T$ without requiring large group rollouts for baseline estimation, OPD achieves comparable downstream performance to sparse RL at roughly $9\times$–$30\times$ lower training compute when an open-weight teacher (e.g., `Qwen3-235B` or `GLM-5.3`) is available for a same-family student (4B–32B).
 :::
 
-Native OPD implementations are available in `verl`, `PrimeRL`, Hugging Face `TRL` (`DistillationTrainer`), `rLLM`, and the `Tinker` API. For multi-turn tool agents, **PivotOPD** (*arXiv:2609.40285*) concentrates teacher supervision specifically on pivotal error turns and subsequent recovery steps.
+Native OPD implementations are available in `verl`, `PrimeRL`, NVIDIA `NeMo-RL`, Hugging Face `TRL` (`DistillationTrainer`), `rLLM`, and the `Tinker` API. For multi-turn tool agents, **PivotOPD** (*arXiv:2609.40285*) concentrates teacher supervision specifically on pivotal error turns and subsequent recovery steps.
 
 ---
 
-## 3. Context-Conditioned Self-Distillation and Empirical Limitations
+## 3. Multi-Teacher On-Policy Distillation (MOPD): Merging RL Specialists
+
+A defining architectural shift in 2026 post-training—documented in Nathan Lambert's Cornell lecture ([*Pushing Frontiers in Open Language Model Post-Training*](https://www.youtube.com/watch?v=Ud4sQz-5TOk), [slides](https://natolambert.com/slides/2026/cornell-post-training/talk.html), Nov 2026; [*RLHF Book*, ch. 3](https://rlhfbook.com/c/03-training-overview#canonical-training-recipes))—is the transition from monolithic multi-domain RL (the 2025 `DeepSeek-R1` pattern) to **fragmented specialist RL followed by on-policy multi-teacher consolidation**:
+
+1. **Stage 1 (Shared foundation):** Train a common SFT / reasoning base checkpoint.
+2. **Stage 2 (Parallel specialist RL):** Optimize separate domain-expert teacher models (e.g., mathematics, software engineering, instruction following, web/tool agents) independently via domain-specific RL pipelines starting from that shared origin.
+3. **Stage 3 (MOPD consolidation):** Distill all domain teachers simultaneously into a single unified student model $\pi_\theta$ on the student's own rollouts.
+
+### Origin and Industrial Adoption
+
+**Multi-Teacher On-Policy Distillation (MOPD)** was introduced at frontier scale by Xiaomi's **MiMo-V2-Flash** ([*arXiv:2601.02780*](https://arxiv.org/abs/2601.02780), Jan 2026; 309B total / 15B active MoE) and formally evaluated in Xiaomi's dedicated methodological study ([*MOPD: Multi-Teacher On-Policy Distillation for Capability Integration in LLM Post-Training*](https://arxiv.org/abs/2606.30406), June 2026). Rather than attempting to balance heterogeneous verifiers, rollout lengths, and reward scales inside a single joint RL run, MOPD routes each student-generated rollout $y \sim \pi_\theta(\cdot \mid x)$ to the corresponding domain-specialist teacher $\pi_T$ and computes a dense token-level distillation advantage ($\log \pi_T(y_t \mid x, y_{<t}) - \log \pi_\theta(y_t \mid x, y_{<t})$).
+
+Following `MiMo-V2-Flash`, the specialist-RL-to-MOPD lineage was adopted across major 2026 frontier and open-weight stacks—including `DeepSeek V4`, `Nemotron 3 Ultra` (with distributed teacher-scoring support in NVIDIA `NeMo-RL`), and contemporary frontier releases (*Lambert, Nov 2026*).
+
+| Integration Paradigm | Parallel Teacher Development | Exposure Bias | Cross-Domain Capability Retention | Primary Bottleneck |
+| --- | --- | --- | --- | --- |
+| **Joint Mix-RL** | No (coupled training) | None (on-policy) | Degrades under conflicting reward scales and rollout lengths | Cross-domain reward interference and scheduling complexity |
+| **Cascade / Sequential RL** | No (serial stages) | None (on-policy) | Later domains overwrite earlier specialist skills | Catastrophic forgetting across stages |
+| **Off-Policy Multi-Teacher SFT** | Yes | High (static teacher trajectories) | Loses error-recovery behavior on student states | Distribution shift on long reasoning horizons |
+| **Parameter Merging (`Model Soup` / `TIES`)** | Yes | N/A (weight space) | Partial; degrades as specialist divergence grows | Weight-space interference without trajectory feedback |
+| **MOPD** | Yes (same-origin RL experts) | None (on-policy student rollouts) | Recovers nearly full specialist capability on `Qwen3-30B-A3B` | Multi-teacher serving cost and domain token-budget imbalance |
+
+In controlled comparisons on `Qwen3-30B-A3B` (*arXiv:2606.30406*), MOPD outperformed **Mix-RL**, **Cascade RL**, **Off-Policy Finetune**, and **Param-Merge** baselines, inheriting nearly all of each specialist teacher's benchmark capability while enabling engineering teams to iterate on individual domain experts independently.
+
+### Optimization Pathologies and Open-MOPD Fixes
+
+Controlled open-source ablations in **Open-MOPD** ([*arXiv:2608.19098*](https://arxiv.org/abs/2608.19098), Tsinghua AIR & ByteDance Seed, Aug 2026) evaluated multi-teacher distillation on `SmolLM3-3B-Base` under oracle domain routing to isolate integration dynamics from routing errors. Naive MOPD captured only **35.6%** of the performance headroom relative to a domain-routed oracle ensemble, with concise domains such as instruction following suffering severe degradation and premature stagnation.
+
+Crucially, diagnostic experiments showed this integration gap is **not caused by gradient conflict between teachers**, but by **misallocation of the token-level optimization budget** driven by three orthogonal mechanisms:
+1. **Structural sequence-length disparities:** Long-horizon math and coding rollouts emit an order of magnitude more tokens per prompt than concise instruction-following tasks, dominating token-averaged gradient updates.
+2. **Dynamic convergence drift:** Domains converge at unequal rates under uniform sampling, wasting compute on saturated teachers while starving slower domains.
+3. **Multi-step reward staleness:** Under asynchronous rollout and policy updates, stale student log-probabilities distort the token-level reverse-KL advantage.
+
+Introducing three corresponding controls—**token-share balancing**, **gap-aware dynamic budget allocation**, and **student reward refresh**—elevated headroom recovery on `SmolLM3-3B` from **35.6% to 83.4%** in a single deployable student checkpoint (*arXiv:2608.19098*).
+
+:::insight
+**Operational takeaway for compact models.** For 3B–32B enterprise models that must unify several distinct skills (e.g., SQL generation, tool routing, and concise summarization), training narrow RL experts in parallel and consolidating via budget-balanced MOPD decouples team iteration and avoids joint-RL interference—provided per-domain token shares and asynchronous logprob staleness are explicitly controlled.
+:::
+
+---
+
+## 4. Context-Conditioned Self-Distillation and Empirical Limitations
 
 When no larger open-weight teacher exists, several 2026 methods construct an implicit teacher by conditioning the student model itself on privileged context $c$:
 - **SDFT** (*arXiv:2601.19897*): Conditions the self-teacher on in-context demonstrations to support continual skill acquisition with reduced forgetting relative to off-policy SFT.
@@ -51,7 +93,7 @@ Controlled evaluations across mathematical, scientific, and code benchmarks (*Do
 
 ---
 
-## 4. Consolidation of External Memory into Model Weights
+## 5. Consolidation of External Memory into Model Weights
 
 In enterprise deployments where agents accumulate domain knowledge across sessions, continual pretraining or repeated off-policy SFT faces a plasticity–stability trade-off: small updates fail to retain new facts reliably, whereas aggressive updates degrade general reasoning.
 
@@ -61,7 +103,7 @@ A two-timescale architecture—exemplified by parameter-efficient self-study (*E
 
 ---
 
-## 5. Controlled Case Analysis: Cross-Family Off-Policy Distillation (Together AI, 2026)
+## 6. Controlled Case Analysis: Cross-Family Off-Policy Distillation (Together AI, 2026)
 
 Although On-Policy Distillation (Section 2) offers superior compute efficiency when student and teacher share a vocabulary, industrial deployments frequently pair a strong teacher from one model family with a compact student from another. A controlled November 2026 study by Together AI ([Post-Training Cookbook](https://github.com/togethercomputer/post-training-cookbook/tree/main/post_training_cookbook/distillation)) demonstrates that text-only **off-policy LoRA distillation** from `Kimi-K3.1-Pro` into `Qwen3.8-27B`—two models with incompatible tokenizers—can close narrow capability gaps ("jagged intelligence") at minimal cost when paired with targeted retention mixing and data-scaling controls.
 

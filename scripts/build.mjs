@@ -80,6 +80,8 @@ function renderMathToken(expr) {
 
   // Exponents like 10^3, 10^{-6}, 5 \times 10^{-5}
   s = s
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
     .replace(/\\log/g, 'log')
     .replace(/\\pi_\\theta/g, '<em>π</em><sub>θ</sub>')
     .replace(/\\pi_T/g, '<em>π</em><sub><em>T</em></sub>')
@@ -88,8 +90,6 @@ function renderMathToken(expr) {
     .replace(/\\pm/g, '±')
     .replace(/\\mid/g, '|')
     .replace(/\\%/g, '%')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
     .replace(/10\^\{([^}]+)\}/g, '10<sup>$1</sup>')
     .replace(/10\^(\d+)/g, '10<sup>$1</sup>')
     .replace(/_\{([^}]+)\}/g, '<sub>$1</sub>')
@@ -935,7 +935,7 @@ function buildSearchIndex() {
     { title: micaRecipePost.title, category: 'Blog', url: micaRecipePost.path, excerpt: micaRecipePost.description, external: false },
     { title: 'Supervised Fine-Tuning and Iterative Refinement', category: 'Chapter', url: 'sft/', excerpt: 'Generalization properties, Iterative SFT (iSFT), LoRA scaling, Shadow-FT, and hallucination amplification.', external: false },
     { title: 'Reinforcement Learning for Small and Midsize Models', category: 'Chapter', url: 'rl/', excerpt: 'GRPO, DAPO, GSPO, CISPO, GDPO; RLVR vs. rubric rewards (ProRubric, POW3R, Tournament-GRPO); numerical stability.', external: false },
-    { title: 'Knowledge Distillation: Off-Policy, On-Policy, and Self-Distillation', category: 'Chapter', url: 'distillation/', excerpt: 'Exposure bias, On-Policy Distillation (OPD), SDFT/SDPO/RGSD, late-2026 OOD caveats, and Together AI cross-family off-policy distillation (Kimi-K3.1-Pro to Qwen3.8-27B, retention mixing).', external: false },
+    { title: 'Knowledge Distillation: Off-Policy, On-Policy, and Self-Distillation', category: 'Chapter', url: 'distillation/', excerpt: 'Exposure bias, On-Policy Distillation (OPD), Multi-Teacher OPD (MOPD: MiMo-V2-Flash, Open-MOPD, Nathan Lambert), SDFT/SDPO/RGSD, and Together AI cross-family off-policy distillation.', external: false },
     { title: 'Experimental Protocol and Engineering Guidelines', category: 'Chapter', url: 'best-practices/', excerpt: 'Harness externalization, evaluation hygiene, overfit smoke tests, token-ID preservation, and precision parity.', external: false },
     { title: 'Modern Post-Training Pipeline Guide (Maxime Labonne, 2026)', category: 'Chapter', url: 'post-training-guide/', excerpt: 'SFT to RLVR to MOPD stage ordering, pass@k vs. pass@1 intuition, length-normalized DPO, harness-native small models, and style drift.', external: false },
     { title: 'Industrial Post-Training Sequence (Shwartz Ziv, 2026)', category: 'Chapter', url: 'company-blueprint/', excerpt: 'Seven-stage organizational sequence, pre-training in-context skill verification, and ~30B single-GPU LoRA baseline.', external: false },

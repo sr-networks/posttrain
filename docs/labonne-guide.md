@@ -47,7 +47,7 @@ Training a single model simultaneously via joint RL across competing domains (ma
 3. **Compute-constrained alternative (Iterative Model Merging):** When online multi-teacher distillation exceeds GPU budgets, iterative parameter-space merging (`Model Soup`, `Task Arithmetic`, `TIES`, `DARE`, `DELLA` via `mergekit`) compounds gains across specialized checkpoints at near-zero training compute.
 
 :::warning
-**MOPD caveats (late-2026 literature).** While MOPD preserves specialist capabilities more faithfully than joint multi-task RL, it requires substantially more GPU-hours than training-free merging and can suffer from cross-domain gradient imbalance unless teacher advantages are normalized per domain (*DN-MOPD*).
+**MOPD caveats (late-2026 literature).** While MOPD preserves specialist capabilities more faithfully than joint multi-task RL, it requires substantially more GPU-hours than training-free merging and can suffer from token-budget imbalance across domains unless normalized (see [Knowledge Distillation — Section 3 (MOPD)](../distillation/#3-multi-teacher-on-policy-distillation-mopd-merging-rl-specialists) for Xiaomi MiMo-V2-Flash, Open-MOPD, and Nathan Lambert's Nov 2026 synthesis).
 :::
 
 ---

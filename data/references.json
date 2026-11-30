@@ -804,13 +804,53 @@
     "takeaway": "Clear practitioner breakdown of when to choose SFT, RL, or OPD—and why privileged-hint self-distillation exhibits training instability."
   },
   {
+    "title": "Xiaomi LLM-Core Team: MiMo-V2-Flash Technical Report (MOPD Origin)",
+    "url": "https://arxiv.org/abs/2601.02780",
+    "year": 2026,
+    "pillar": "Distillation",
+    "type": "Paper",
+    "source": "Web / X",
+    "internalUrl": "distillation/#3-multi-teacher-on-policy-distillation-mopd-merging-rl-specialists",
+    "takeaway": "Introduces Multi-Teacher On-Policy Distillation (MOPD) at frontier scale (309B/15B active MoE), distilling domain-specialized RL teachers into a single unified student via dense token-level rewards."
+  },
+  {
+    "title": "MOPD: Multi-Teacher On-Policy Distillation for Capability Integration in LLM Post-Training",
+    "url": "https://arxiv.org/abs/2606.30406",
+    "year": 2026,
+    "pillar": "Distillation",
+    "type": "Paper",
+    "source": "Web / X",
+    "internalUrl": "distillation/#3-multi-teacher-on-policy-distillation-mopd-merging-rl-specialists",
+    "takeaway": "Xiaomi MiMo methodological evaluation showing MOPD outperforms Mix-RL, Cascade RL, Off-Policy SFT, and Param-Merge on Qwen3-30B-A3B while enabling decoupled parallel development of RL domain experts."
+  },
+  {
+    "title": "Open-MOPD: Diagnosing and Fixing Capability Imbalance in Multi-Teacher On-Policy Distillation",
+    "url": "https://arxiv.org/abs/2608.19098",
+    "year": 2026,
+    "pillar": "Distillation",
+    "type": "Paper",
+    "source": "Web / X",
+    "internalUrl": "distillation/#3-multi-teacher-on-policy-distillation-mopd-merging-rl-specialists",
+    "takeaway": "Shows naive MOPD captures only 35.6% of oracle-ensemble headroom on SmolLM3-3B due to token-budget misallocation (length disparities, convergence drift, reward staleness); fixes lift recovery to 83.4%."
+  },
+  {
+    "title": "Nathan Lambert: Pushing Frontiers in Open Language Model Post-Training (Cornell Lecture & Slides)",
+    "url": "https://www.youtube.com/watch?v=Ud4sQz-5TOk",
+    "year": 2026,
+    "pillar": "Distillation",
+    "type": "Video / Talk",
+    "source": "Web / X",
+    "internalUrl": "distillation/#3-multi-teacher-on-policy-distillation-mopd-merging-rl-specialists",
+    "takeaway": "Traces the 2026 shift from monolithic RL to parallel RL specialists consolidated via MOPD (MiMo-V2-Flash lineage into DeepSeek V4 and Nemotron 3 Ultra); slides at natolambert.com/slides/2026/cornell-post-training/talk.html."
+  },
+  {
     "title": "Together AI Post-Training Cookbook: Cross-Family Off-Policy Distillation (Kimi-K3.1-Pro to Qwen3.8-27B)",
     "url": "https://github.com/togethercomputer/post-training-cookbook/tree/main/post_training_cookbook/distillation",
     "year": 2026,
     "pillar": "Distillation",
     "type": "Blog / Case Study",
     "source": "Web / X",
-    "internalUrl": "distillation/#5-controlled-case-analysis-cross-family-off-policy-distillation-together-ai-2026",
+    "internalUrl": "distillation/#6-controlled-case-analysis-cross-family-off-policy-distillation-together-ai-2026",
     "takeaway": "Controlled off-policy LoRA distillation across incompatible tokenizers closing 92% of the FLORES-200 Lao gap (5.5 to 44.3 chrF++) while preventing Thai collapse via retention mixing; teacher data cost USD 7.46."
   },
   {
