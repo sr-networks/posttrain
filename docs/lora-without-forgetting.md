@@ -19,10 +19,6 @@ We set **alpha equal to rank** for both methods. In this adapter setup, alpha di
 3. **Choose a retention floor and compare methods at that floor.** For a more accuracy-focused example, MiCA at rank 128, alpha 128, and learning rate 0.0004 reached **68.17% tool accuracy and 61.44% retention** after two epochs. The measured LoRA reference at rank 128, alpha 128, and 0.0008 reached **68.43% and 59.42%**. In these runs, MiCA came within 0.26 percentage points of LoRA’s tool accuracy and retained about two more points on the general benchmarks.
 4. **Repeat the finalists.** Reuse the same training split and seed list across methods. Compare the mean and standard error for both metrics, then check your chosen setting on a test set that was kept out of the tuning loop. If a method looks better only on one lucky run, that advantage may disappear once you repeat it.
 
-## How this compares with LoRA Without Regret
-
-Thinking Machines studies when LoRA can match full fine-tuning, using log loss for its supervised experiments. It reports stronger learning when LoRA includes MLP layers. Here we measure generated tool calls and general benchmark retention, with both adapters attached to the same query and value projections. The result is a comparison under that module choice. It leaves open how both methods would perform with MLP layers included. Their LoRA experiments also fix alpha at 32 across ranks, whereas ours fix the multiplier at one. Those are different tests of how rank influences training. [LoRA Without Regret](https://thinkingmachines.ai/blog/lora/).
-
 ## Reproduce the ToolAlpaca training run
 
 The example uses the released ToolAlpaca snapshot from [Self-Distillation Fine-Tuning](https://github.com/idanshen/Self-Distillation/tree/d77573212fa0a3ae2eeb64b9b44db1c251f75e3e/data/tooluse_data). It downloads the original training file, checks its checksum, and reconstructs the same 3,932-example split used for the chart. The final training split reserves 12 tool groups for a separate internal test. The 97 released evaluation questions are stored in a separate file and are kept out of training.
@@ -171,5 +167,4 @@ The example trains the rank-32 MiCA setting from the recipe. For the LoRA refere
 - Edward J. Hu et al. [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685).
 - Qiaoyu Tang et al. [ToolAlpaca: Generalized Tool Learning for Language Models with 3000 Simulated Cases](https://arxiv.org/abs/2306.05301).
 - Idan Shenfeld et al. [Self-Distillation Enables Continual Learning](https://arxiv.org/abs/2601.19897).
-- John Schulman and collaborators. [LoRA Without Regret](https://thinkingmachines.ai/blog/lora/).
 - Hugging Face. [MiCA in PEFT](https://huggingface.co/docs/peft/package_reference/lora).
