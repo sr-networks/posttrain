@@ -6,9 +6,9 @@ LoRA learns a low-rank update to a pretrained weight matrix. MiCA uses the same 
 
 ## Start with two measurements
 
-First, score the unadapted Instruct model on examples reserved for evaluating the new task. Then score it on a separate suite that reflects capabilities you want to keep. In our experiment, released ToolAlpaca accuracy measures performance on tool-use questions held out from training. Retention is average accuracy across five general benchmarks. The unadapted Qwen2.5-7B-Instruct scored **41.24% on ToolAlpaca** and **65.24% on retention**.
+First, score the unadapted Instruct model on examples reserved for evaluating the new task. Then score it on a separate suite that reflects capabilities you want to keep. In our experiment, released ToolAlpaca accuracy measures performance on tool-use questions held out from training. Retention averages HellaSwag, TruthfulQA-MC1, MMLU, IFEval, and WinoGrande. The unadapted Qwen2.5-7B-Instruct scored **41.24% on ToolAlpaca** and **65.24% on retention**.
 
-Top right is better. A point farther to the right does better on the new task. A higher point keeps more of the baseline’s performance. The open markers show individual runs. The lines show the fitted trade-off as we increase the learning rate at fixed rank and two epochs. Each line ends at its peak fitted accuracy. The black diamond marks the highest-accuracy full fine-tuning setting measured across eight seeds so far. At a learning rate of 0.000005 and four epochs, it averaged **67.65% tool accuracy and 61.52% retention**.
+Top right is better. A point farther to the right does better on the new task. A higher point keeps more of the baseline’s performance. The open markers show individual runs. The lines show the fitted trade-off as we increase the learning rate at fixed rank and two epochs. Each line ends at its peak fitted accuracy. We tuned full fine-tuning separately over learning rate and epochs, using mean released accuracy across eight seeds. The black diamond marks the best verified setting from that search. At a learning rate of 0.000005 and four epochs, it averaged **67.65% tool accuracy and 61.52% retention**.
 
 We set **alpha equal to rank** for both methods. In this adapter setup, alpha divided by rank multiplies the weight update, so the multiplier stays at one as we change rank. That could help explain why the rank curves for each method roughly trace a common trade-off. We would need to rerun the same grid with a different alpha rule to test that explanation.
 
@@ -19,30 +19,90 @@ We set **alpha equal to rank** for both methods. In this adapter setup, alpha di
 3. **Choose a retention floor and compare methods at that floor.** For a more accuracy-focused example, MiCA at rank 128, alpha 128, and learning rate 0.0004 reached **68.17% tool accuracy and 61.44% retention** after two epochs. The measured LoRA reference at rank 128, alpha 128, and 0.0008 reached **68.43% and 59.42%**. In these runs, MiCA came within 0.26 percentage points of LoRA’s tool accuracy and retained about two more points on the general benchmarks.
 4. **Repeat the finalists.** Reuse the same training split and seed list across methods. Compare the mean and standard error for both metrics, then check your chosen setting on a test set that was kept out of the tuning loop. If a method looks better only on one lucky run, that advantage may disappear once you repeat it.
 
-## Try it with PEFT
+## How this compares with LoRA Without Regret
 
-Install the MiCA implementation from our [PEFT fork](https://github.com/sr-networks/peft/tree/mica) together with the training libraries.
+Thinking Machines studies when LoRA can match full fine-tuning, using log loss for its supervised experiments. It reports stronger learning when LoRA includes MLP layers. Here we measure generated tool calls and general benchmark retention, with both adapters attached to the same query and value projections. The result is a comparison under that module choice. It leaves open how both methods would perform with MLP layers included. Their LoRA experiments also fix alpha at 32 across ranks, whereas ours fix the multiplier at one. Those are different tests of how rank influences training. [LoRA Without Regret](https://thinkingmachines.ai/blog/lora/).
+
+## Reproduce the ToolAlpaca training run
+
+The example uses the released ToolAlpaca snapshot from [Self-Distillation Fine-Tuning](https://github.com/idanshen/Self-Distillation/tree/d77573212fa0a3ae2eeb64b9b44db1c251f75e3e/data/tooluse_data). It downloads the original training file, checks its checksum, and reconstructs the same 3,932-example split used for the chart. The final training split reserves 12 tool groups for a separate internal test. The 97 released evaluation questions are stored in a separate file and are kept out of training.
+
+Run this on a BF16-capable CUDA GPU. The training job used Python 3.12 and PyTorch 2.11.0 with CUDA 12.8. The cluster ran PEFT revision `afffee4b`. This example uses the standard MiCA implementation available in the [PEFT 0.20.0 release](https://github.com/huggingface/peft/releases/tag/v0.20.0).
 
 ```bash
-python -m pip install "peft @ git+https://github.com/sr-networks/peft.git@7cda0b3d66b7c8a0fbc631fb71ff1366c1ee8d2a" datasets trl
-```
-
-Save your training examples in `train.jsonl`, with one JSON object per line. Each object has a `prompt` list containing the user message and a `completion` list containing the assistant response. TRL applies the model’s chat template and trains on the completion tokens. [TRL dataset formats](https://huggingface.co/docs/trl/sft_trainer#expected-dataset-type-and-format).
-
-```json
-{"prompt":[{"role":"user","content":"What is the status of order 123?"}],"completion":[{"role":"assistant","content":"{\"name\":\"get_order\",\"arguments\":{\"id\":123}}"}]}
+python -m pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install peft==0.20.0 transformers==5.15.1 trl==0.22.2 \
+  datasets==4.3.0 pyarrow==26.0.1 accelerate==1.15.0
 ```
 
 ```python
+import hashlib
+import unicodedata
+from urllib.request import urlopen
+
+import pyarrow as pa
 import torch
-from datasets import load_dataset
+from datasets import Dataset
 from peft import LoraConfig, get_peft_model
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback, set_seed
 from trl import SFTConfig, SFTTrainer
 
-model_id = "Qwen/Qwen2.5-7B-Instruct"
-tokenizer = AutoTokenizer.from_pretrained(model_id)
-model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=torch.bfloat16)
+MODEL_ID = "Qwen/Qwen2.5-7B-Instruct"
+MODEL_REVISION = "a09a35458c702b33eeacc393d103063234e8bc28"
+DATA_URL = (
+    "https://raw.githubusercontent.com/idanshen/Self-Distillation/"
+    "d77573212fa0a3ae2eeb64b9b44db1c251f75e3e/"
+    "data/tooluse_data/train_data/data-00000-of-00001.arrow"
+)
+DATA_SHA256 = "4388c30d0c1d9a470b91b40cf554a241aa522315793e0d51422a7436152402c6"
+SEED = 1001  # Use 1001 through 1008 for the eight-run comparison.
+
+
+def tool_group(row):
+    return " ".join(unicodedata.normalize("NFKC", row["name"]).split()).casefold()
+
+
+with urlopen(DATA_URL, timeout=90) as response:
+    raw = response.read()
+if hashlib.sha256(raw).hexdigest() != DATA_SHA256:
+    raise ValueError("The released ToolAlpaca training file has changed.")
+
+released = pa.ipc.open_stream(raw).read_all().to_pylist()
+groups = sorted(
+    {tool_group(row) for row in released},
+    key=lambda name: hashlib.sha256(f"mica-sst-validation-v1/tooluse/{name}".encode()).digest(),
+)
+test_groups = set(groups[12:24])
+training = [row for row in released if tool_group(row) not in test_groups]
+assert len(training) == 3932
+
+torch.backends.cuda.enable_cudnn_sdp(False)
+set_seed(SEED)
+tokenizer = AutoTokenizer.from_pretrained(MODEL_ID, revision=MODEL_REVISION)
+if tokenizer.pad_token is None:
+    tokenizer.pad_token = tokenizer.eos_token
+
+encoded = []
+for row in training:
+    prompt = tokenizer.apply_chat_template(
+        [{"role": "user", "content": row["prompt"]}],
+        tokenize=False,
+        add_generation_prompt=True,
+    )
+    prefix = tokenizer(prompt, add_special_tokens=False).input_ids[-1024:]
+    reply = tokenizer("\n".join(row["golden_response"]), add_special_tokens=False).input_ids
+    reply = (reply + [tokenizer.eos_token_id])[:1024]
+    encoded.append({
+        "input_ids": prefix + reply,
+        "completion_mask": [0] * len(prefix) + [1] * len(reply),
+        "length": len(prefix) + len(reply),
+    })
+assert sum(row["length"] for row in encoded) == 2_741_251
+
+model = AutoModelForCausalLM.from_pretrained(
+    MODEL_ID, revision=MODEL_REVISION, dtype=torch.bfloat16, device_map={"": 0},
+)
+model.config.use_cache = False
 model = get_peft_model(model, LoraConfig(
     task_type="CAUSAL_LM",
     r=32,
@@ -54,27 +114,62 @@ model = get_peft_model(model, LoraConfig(
 ))
 model.print_trainable_parameters()
 
+
+class RequireFiniteGradients(TrainerCallback):
+    def on_pre_optimizer_step(self, args, state, control, **kwargs):
+        finite = [
+            torch.isfinite(param.grad).all()
+            for param in model.parameters()
+            if param.requires_grad and param.grad is not None
+        ]
+        if not finite or not torch.stack(finite).all().item():
+            raise FloatingPointError(f"Invalid gradients before step {state.global_step + 1}")
+
+
 trainer = SFTTrainer(
     model=model,
     processing_class=tokenizer,
-    train_dataset=load_dataset("json", data_files="train.jsonl", split="train"),
+    train_dataset=Dataset.from_list(encoded),
+    callbacks=[RequireFiniteGradients()],
     args=SFTConfig(
-        output_dir="mica-adapter",
+        output_dir=f"mica-toolalpaca-{SEED}",
+        completion_only_loss=True,
+        packing=False,
+        padding_free=False,
+        max_length=2048,
+        train_sampling_strategy="group_by_length",
+        length_column_name="length",
         learning_rate=1e-4,
         num_train_epochs=2,
         per_device_train_batch_size=4,
         gradient_accumulation_steps=8,
-        max_length=2048,
-        completion_only_loss=True,
-        eos_token="<|im_end|>",
+        gradient_checkpointing=False,
+        warmup_steps=0.1,
+        lr_scheduler_type="cosine",
+        weight_decay=0.01,
+        max_grad_norm=1.0,
+        seed=SEED,
+        data_seed=SEED,
         bf16=True,
-        seed=1001,
+        save_strategy="no",
+        logging_steps=20,
+        logging_nan_inf_filter=False,
+        report_to="none",
     ),
 )
 trainer.train()
-trainer.save_model("mica-adapter")
+trainer.save_model(f"mica-toolalpaca-{SEED}/adapter")
 ```
 
-This example fine-tunes the Instruct checkpoint with MiCA. Set `init_lora_weights=True` to run a standard LoRA comparison, then tune the learning rate for each method independently. Evaluate the saved adapter on the new task and your retention suite before choosing a setting.
+The example trains the rank-32 MiCA setting from the recipe. For the LoRA reference in the chart, set `init_lora_weights=True`, rank and alpha to 128, and the learning rate to 0.0008. Evaluate both adapters on the same tool-use questions and retention suite.
 
 [Explore the individual runs and hyperparameters in the interactive ToolAlpaca chart](../toolalpaca-accuracy-retention/).
+
+## References
+
+- Sten Rüdiger and Sebastian Raschka. [MiCA Learns More Knowledge Than LoRA and Full Fine-Tuning](https://arxiv.org/abs/2604.01694).
+- Edward J. Hu et al. [LoRA: Low-Rank Adaptation of Large Language Models](https://arxiv.org/abs/2106.09685).
+- Qiaoyu Tang et al. [ToolAlpaca: Generalized Tool Learning for Language Models with 3000 Simulated Cases](https://arxiv.org/abs/2306.05301).
+- Idan Shenfeld et al. [Self-Distillation Enables Continual Learning](https://arxiv.org/abs/2601.19897).
+- John Schulman and collaborators. [LoRA Without Regret](https://thinkingmachines.ai/blog/lora/).
+- Hugging Face. [MiCA in PEFT](https://huggingface.co/docs/peft/package_reference/lora).
