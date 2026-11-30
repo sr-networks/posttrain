@@ -10,6 +10,8 @@ First, score the unadapted Instruct model on examples reserved for evaluating th
 
 Top right is better. A point farther to the right does better on the new task. A higher point keeps more of the baseline’s performance. The open markers show individual runs. The lines show the fitted trade-off as we increase the learning rate at fixed rank and two epochs. Each line ends at its peak fitted accuracy. The black diamond marks the highest-accuracy full fine-tuning setting measured across eight seeds so far. At a learning rate of 0.000005 and four epochs, it averaged **67.65% tool accuracy and 61.52% retention**.
 
+We set **alpha equal to rank** for both methods. In this adapter setup, alpha divided by rank multiplies the weight update, so the multiplier stays at one as we change rank. That could help explain why the rank curves for each method roughly trace a common trade-off. We would need to rerun the same grid with a different alpha rule to test that explanation.
+
 ## A practical starting recipe
 
 1. **Start with MiCA at rank 32.** For a task like this one, try rank 32, alpha 32, a learning rate of 0.0001, and two epochs. That setting averaged **66.11% tool accuracy and 63.89% retention** in our eight runs. Use it as a starting point for your own data.
