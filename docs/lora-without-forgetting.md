@@ -1,4 +1,4 @@
-A good fine-tune should teach the model something new while keeping as much of its existing ability as possible. On ToolAlpaca, we found settings where [MiCA](https://arxiv.org/abs/2604.01694) got close to LoRA’s tool-use accuracy and preserved substantially more of the model’s performance on general benchmarks. Here’s how to look for that trade-off on your own task.
+A good fine-tune should teach the model something new while keeping as much of its existing ability as possible. On ToolAlpaca, [MiCA](https://arxiv.org/abs/2604.01694) reached LoRA and full fine-tuning levels of tool-use accuracy while preserving substantially more of the model’s performance on general benchmarks than LoRA. Here’s how to look for that trade-off on your own task.
 
 ## What MiCA changes
 
