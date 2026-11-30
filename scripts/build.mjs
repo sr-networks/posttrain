@@ -16,6 +16,11 @@ const toolAlpacaPost = {
   path: 'blog/toolalpaca-accuracy-retention/',
   date: '2026-11-27'
 };
+const micaRecipePost = {
+  title: 'LoRA without forgetting?',
+  description: 'A practical recipe for choosing a MiCA adapter and tuning the trade-off between learning and retention.',
+  path: 'blog/lora-without-forgetting/'
+};
 const toolAlpacaExplorer = fs.readFileSync(path.join(ROOT, 'src/blog/toolalpaca-explorer.html'), 'utf8');
 const toolAlpacaExplorerUrl = `explorer.html?v=${createHash('sha256').update(toolAlpacaExplorer).digest('hex').slice(0, 12)}`;
 
@@ -729,6 +734,10 @@ function buildBlogIndex() {
     bodyHtml: `<section class="prose">
       <h1>Blog</h1>
       <article>
+        <h2><a href="../${micaRecipePost.path}">${escapeHtml(micaRecipePost.title)}</a></h2>
+        <p>${escapeHtml(micaRecipePost.description)}</p>
+      </article>
+      <article>
         <h2><a href="../${toolAlpacaPost.path}">${escapeHtml(toolAlpacaPost.title)}</a></h2>
         <p class="doc-meta"><time datetime="${toolAlpacaPost.date}">November 27, 2026</time> · Sten Rüdiger</p>
         <p>${escapeHtml(toolAlpacaPost.description)}</p>
@@ -755,6 +764,26 @@ function buildToolAlpacaPost() {
       <p class="doc-meta"><time datetime="${toolAlpacaPost.date}">November 27, 2026</time> · Sten Rüdiger</p>
       <iframe class="blog-chart" src="${toolAlpacaExplorerUrl}" title="Interactive ToolAlpaca accuracy and retention chart" scrolling="no"></iframe>
       <p><a href="${toolAlpacaExplorerUrl}">Open the full-width chart</a></p>
+      <div class="prose">${html}</div>
+    </article>`
+  });
+}
+
+function buildMicaRecipePost() {
+  const { html } = renderMarkdown(fs.readFileSync(path.join(ROOT, 'docs/lora-without-forgetting.md'), 'utf8'));
+  return pageShell({
+    ...micaRecipePost,
+    activeNav: 'blog',
+    rootPrefix: '../../',
+    bodyHtml: `<article class="prose-wide">
+      <h1>${escapeHtml(micaRecipePost.title)}</h1>
+      <p class="doc-subtitle">${escapeHtml(micaRecipePost.description)}</p>
+      <p class="doc-meta">Sten Rüdiger</p>
+      <figure>
+        <img src="mica-two-epoch-tradeoff.png" width="1848" height="1232"
+          alt="ToolAlpaca accuracy versus retention for two-epoch LoRA and MiCA runs and the best measured full fine-tuning setting."
+          style="width: 100%; height: auto;">
+      </figure>
       <div class="prose">${html}</div>
     </article>`
   });
@@ -903,6 +932,7 @@ function buildSearchIndex() {
   const index = [
     { title: 'Overview — Post-Training of Small and Midsize Models', category: 'Compendium', url: '', excerpt: 'Abstract, economic motivation, regime mapping, and summary of 15 empirical studies.', external: false },
     { title: toolAlpacaPost.title, category: 'Blog', url: toolAlpacaPost.path, excerpt: toolAlpacaPost.description, external: false },
+    { title: micaRecipePost.title, category: 'Blog', url: micaRecipePost.path, excerpt: micaRecipePost.description, external: false },
     { title: 'Supervised Fine-Tuning and Iterative Refinement', category: 'Chapter', url: 'sft/', excerpt: 'Generalization properties, Iterative SFT (iSFT), LoRA scaling, Shadow-FT, and hallucination amplification.', external: false },
     { title: 'Reinforcement Learning for Small and Midsize Models', category: 'Chapter', url: 'rl/', excerpt: 'GRPO, DAPO, GSPO, CISPO, GDPO; RLVR vs. rubric rewards (ProRubric, POW3R, Tournament-GRPO); numerical stability.', external: false },
     { title: 'Knowledge Distillation: Off-Policy, On-Policy, and Self-Distillation', category: 'Chapter', url: 'distillation/', excerpt: 'Exposure bias, On-Policy Distillation (OPD), SDFT/SDPO/RGSD, late-2026 OOD caveats, and Together AI cross-family off-policy distillation (Kimi-K3.1-Pro to Qwen3.8-27B, retention mixing).', external: false },
@@ -963,6 +993,9 @@ writeOut('blog/index.html', buildBlogIndex());
 writeOut(`${toolAlpacaPost.path}index.html`, buildToolAlpacaPost());
 writeOut(`${toolAlpacaPost.path}explorer.html`, toolAlpacaExplorer);
 fs.copyFileSync(path.join(ROOT, 'src/blog/social-chart.png'), path.join(PUBLIC_DIR, toolAlpacaPost.path, 'social-chart.png'));
+writeOut(`${micaRecipePost.path}index.html`, buildMicaRecipePost());
+fs.copyFileSync(path.join(ROOT, 'src/blog/mica-two-epoch-tradeoff.png'),
+  path.join(PUBLIC_DIR, micaRecipePost.path, 'mica-two-epoch-tradeoff.png'));
 writeOut('case-studies/index.html', buildCaseStudiesIndex());
 caseStudies.forEach((cs, idx) => {
   writeOut(`case-studies/${cs.slug}/index.html`, buildCaseStudyDetail(cs, idx));
