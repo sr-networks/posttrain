@@ -19,6 +19,12 @@ We set **alpha equal to rank** for both methods. In this adapter setup, alpha di
 3. **Choose a retention floor and compare methods at that floor.** For a more accuracy-focused example, MiCA at rank 128, alpha 128, and learning rate 0.0004 reached **68.17% tool accuracy and 61.44% retention** after two epochs. The measured LoRA reference at rank 128, alpha 128, and 0.0008 reached **68.43% and 59.42%**. In these runs, MiCA came within 0.26 percentage points of LoRA’s tool accuracy and retained about two more points on the general benchmarks.
 4. **Repeat the finalists.** Reuse the same training split and seed list across methods. Compare the mean and standard error for both metrics, then check your chosen setting on a test set that was kept out of the tuning loop. If a method looks better only on one lucky run, that advantage may disappear once you repeat it.
 
+## Automate the retention check
+
+Our five benchmarks give a broad check of general knowledge, commonsense reasoning, truthfulness, and instruction following. The average can hide a drop on one benchmark, and the suite samples only some of the abilities a deployed model may need. Add held-out examples of the work the model already does for you. If you teach a support assistant to call a new tool, for example, check that it can still choose the older tools, fill in their arguments, and answer requests that need no tool. A coding or multilingual assistant needs checks for those capabilities instead.
+
+Run the same suite once on the unadapted model and automatically after training each candidate. Keep the prompts, scoring rules, and decoding settings fixed. Save the change from baseline for each capability alongside the average. For capabilities you must preserve, set a minimum acceptable score before tuning. We use EleutherAI’s [Language Model Evaluation Harness](https://github.com/EleutherAI/lm-evaluation-harness), which can evaluate a base checkpoint and its PEFT adapter and supports custom tasks.
+
 ## Reproduce the ToolAlpaca training run
 
 The example uses the released ToolAlpaca snapshot from [Self-Distillation Fine-Tuning](https://github.com/idanshen/Self-Distillation/tree/d77573212fa0a3ae2eeb64b9b44db1c251f75e3e/data/tooluse_data). It downloads the original training file, checks its checksum, and reconstructs the same 3,932-example split used for the chart. The final training split reserves 12 tool groups for a separate internal test. The 97 released evaluation questions are stored in a separate file and are kept out of training.
@@ -168,3 +174,4 @@ The example trains the rank-32 MiCA setting from the recipe. For the LoRA refere
 - Qiaoyu Tang et al. [ToolAlpaca: Generalized Tool Learning for Language Models with 3000 Simulated Cases](https://arxiv.org/abs/2306.05301).
 - Idan Shenfeld et al. [Self-Distillation Enables Continual Learning](https://arxiv.org/abs/2601.19897).
 - Hugging Face. [MiCA in PEFT](https://huggingface.co/docs/peft/package_reference/lora).
+- EleutherAI. [Language Model Evaluation Harness](https://github.com/EleutherAI/lm-evaluation-harness).
