@@ -21,8 +21,29 @@ const micaRecipePost = {
   description: 'A practical recipe for choosing a MiCA adapter and tuning the trade-off between learning and retention.',
   path: 'blog/lora-without-forgetting/'
 };
-const toolAlpacaExplorer = fs.readFileSync(path.join(ROOT, 'src/blog/toolalpaca-explorer.html'), 'utf8');
+const toolAlpacaExplorer = buildToolAlpacaExplorer();
 const toolAlpacaExplorerUrl = `explorer.html?v=${createHash('sha256').update(toolAlpacaExplorer).digest('hex').slice(0, 12)}`;
+
+function buildToolAlpacaExplorer() {
+  const source = fs.readFileSync(path.join(ROOT, 'src/blog/toolalpaca-explorer.html'), 'utf8');
+  const dataScript = /(<script[^>]+id="chart-data"[^>]*>)([\s\S]*?)(<\/script>)/;
+  if (!dataScript.test(source)) throw new Error('ToolAlpaca explorer data is missing.');
+  return source.replace(dataScript, (_, opening, payload, closing) => {
+    const data = JSON.parse(payload);
+    data.points = data.points.filter(point => point.rank === point.alpha);
+    data.frontiers = {};
+    for (const method of Object.keys(data.methods)) {
+      const means = data.points.filter(point => point.method === method && point.count === 8);
+      means.sort((a, b) => b.accuracy - a.accuracy || b.retention - a.retention);
+      const frontier = [];
+      for (const {accuracy, retention} of means) {
+        if (!frontier.length || retention > frontier.at(-1)[1]) frontier.push([accuracy, retention]);
+      }
+      if (frontier.length >= 2) data.frontiers[method] = frontier.reverse();
+    }
+    return opening + JSON.stringify(data).replace(/</g, '\\u003c') + closing;
+  });
+}
 
 function escapeHtml(str = '') {
   return String(str)
