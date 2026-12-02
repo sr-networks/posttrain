@@ -83,6 +83,7 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
       </section>
       <p class="legend" id="legend"></p>
       <div class="legend rank-key" id="rank-key" role="group" aria-label="Rank filters"><span>Rank</span></div>
+      <div class="legend rank-key" id="epoch-key" role="group" aria-label="Epoch filters"><span>Epochs</span></div>
     </div>
     <aside class="panel details" aria-label="Point details">
       <h2>Point details</h2>
@@ -107,8 +108,12 @@ const nearby = document.getElementById("nearby");
 const count = document.getElementById("nearby-count");
 const enabled = new Set(Object.keys(methods));
 const ranks = [...new Set(points.map(point => point.rank).filter(Boolean))].sort((a, b) => a - b);
+const epochs = [...new Set(points.map(point => point.epochs).filter(Boolean))].sort((a, b) => a - b);
 const selectedRanks = new Set();
-const isVisible = p => enabled.has(p.method) && (!selectedRanks.size || selectedRanks.has(p.rank));
+const selectedEpochs = new Set();
+const matchesSettings = p => (!selectedRanks.size || selectedRanks.has(p.rank))
+  && (!selectedEpochs.size || selectedEpochs.has(p.epochs));
+const isVisible = p => enabled.has(p.method) && matchesSettings(p);
 const number = new Intl.NumberFormat("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const bounds = {
   left: Math.floor(Math.min(...points.map(p => p.accuracy)) / 5) * 5 - .7,
@@ -241,7 +246,7 @@ const markers = points.map(p => {
 });
 
 function visibleFrontiers() {
-  if (!selectedRanks.size) return frontiers;
+  if (!selectedRanks.size && !selectedEpochs.size) return frontiers;
   const filtered = {};
   for (const method of enabled) {
     const means = points.filter(p => p.method === method && p.count === 8 && isVisible(p));
@@ -297,10 +302,10 @@ function applyFilters() {
   const hasCurves = drawFrontiers();
   const visible = points.filter(isVisible);
   if (!visible.length) {
-    const available = [...new Set(points.filter(p => selectedRanks.has(p.rank)).map(p => methods[p.method][0]))];
+    const available = [...new Set(points.filter(matchesSettings).map(p => methods[p.method][0]))];
     legend.textContent = available.length
-      ? "Enable " + available.join(" or ") + " to see points at the selected ranks."
-      : "Select a method to show its points.";
+      ? "Enable " + available.join(" or ") + " to see points for these filters."
+      : "No points match the selected ranks and epochs.";
     return;
   }
   legend.textContent = visible.length + " points · Light markers show individual runs. Dark markers show eight-run means." +
@@ -322,33 +327,37 @@ for (const [method, [label, color]] of Object.entries(methods)) {
   });
   document.getElementById("filters").append(filter);
 }
-const rankButtons = new Map();
-for (const rank of [null, ...ranks]) {
-  const button = node("button", "filter rank-example mica-direct");
-  button.type = "button";
-  button.setAttribute("aria-label", rank === null ? "All ranks" : "Rank " + rank);
-  button.setAttribute("aria-pressed", String(rank === null));
-  if (rank !== null) {
-    button.style.setProperty("--marker-size", rankSize(rank));
-    button.style.setProperty("--method", methods["mica-direct"][1]);
-    const symbol = node("span", "symbol");
-    symbol.setAttribute("aria-hidden", "true");
-    button.append(symbol);
-  }
-  button.append(document.createTextNode(rank === null ? "All" : rank));
-  rankButtons.set(rank, button);
-  button.addEventListener("click", () => {
-    if (rank === null) selectedRanks.clear();
-    else if (selectedRanks.has(rank)) selectedRanks.delete(rank);
-    else selectedRanks.add(rank);
-    if (selectedRanks.size === ranks.length) selectedRanks.clear();
-    for (const [value, filter] of rankButtons) {
-      filter.setAttribute("aria-pressed", String(value === null ? !selectedRanks.size : selectedRanks.has(value)));
+function addSettingFilters(group, values, selected, unit) {
+  const buttons = new Map();
+  for (const value of [null, ...values]) {
+    const button = node("button", "filter rank-example mica-direct");
+    button.type = "button";
+    button.setAttribute("aria-label", value === null ? "All " + unit.toLowerCase() + "s" : unit + " " + value);
+    button.setAttribute("aria-pressed", String(value === null));
+    if (value !== null && unit === "Rank") {
+      button.style.setProperty("--marker-size", rankSize(value));
+      button.style.setProperty("--method", methods["mica-direct"][1]);
+      const symbol = node("span", "symbol");
+      symbol.setAttribute("aria-hidden", "true");
+      button.append(symbol);
     }
-    applyFilters();
-  });
-  document.getElementById("rank-key").append(button);
+    button.append(document.createTextNode(value === null ? "All" : value));
+    buttons.set(value, button);
+    button.addEventListener("click", () => {
+      if (value === null) selected.clear();
+      else if (selected.has(value)) selected.delete(value);
+      else selected.add(value);
+      if (selected.size === values.length) selected.clear();
+      for (const [choice, filter] of buttons) {
+        filter.setAttribute("aria-pressed", String(choice === null ? !selected.size : selected.has(choice)));
+      }
+      applyFilters();
+    });
+    document.getElementById(group).append(button);
+  }
 }
+addSettingFilters("rank-key", ranks, selectedRanks, "Rank");
+addSettingFilters("epoch-key", epochs, selectedEpochs, "Epoch");
 for (const [id, delta] of [["previous", -1], ["next", 1]]) {
   document.getElementById(id).addEventListener("click", () => {
     const index = (neighbors.indexOf(focusedPoint) + delta + neighbors.length) % neighbors.length;
