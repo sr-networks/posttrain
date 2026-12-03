@@ -114,9 +114,12 @@ const learningRates = [...new Set(points.map(point => point.lr).filter(Number.is
 const selectedRanks = new Set();
 const selectedEpochs = new Set();
 const selectedLearningRates = new Set();
-const matchesSettings = p => (!selectedRanks.size || selectedRanks.has(p.rank))
-  && (!selectedEpochs.size || selectedEpochs.has(p.epochs))
-  && (!selectedLearningRates.size || selectedLearningRates.has(p.lr));
+function matchesSettings(p) {
+  if (p.method === "unadapted") return true;
+  const matchesRank = p.method === "full-ft" || !selectedRanks.size || selectedRanks.has(p.rank);
+  return matchesRank && (!selectedEpochs.size || selectedEpochs.has(p.epochs))
+    && (!selectedLearningRates.size || selectedLearningRates.has(p.lr));
+}
 const isVisible = p => enabled.has(p.method) && matchesSettings(p);
 const number = new Intl.NumberFormat("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const bounds = {
