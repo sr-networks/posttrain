@@ -84,6 +84,7 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
       <p class="legend" id="legend"></p>
       <div class="legend rank-key" id="rank-key" role="group" aria-label="Rank filters"><span>Rank</span></div>
       <div class="legend rank-key" id="epoch-key" role="group" aria-label="Epoch filters"><span>Epochs</span></div>
+      <div class="legend rank-key" id="lr-key" role="group" aria-label="Learning rate filters"><span>Learning rate</span></div>
     </div>
     <aside class="panel details" aria-label="Point details">
       <h2>Point details</h2>
@@ -109,10 +110,13 @@ const count = document.getElementById("nearby-count");
 const enabled = new Set(Object.keys(methods));
 const ranks = [...new Set(points.map(point => point.rank).filter(Boolean))].sort((a, b) => a - b);
 const epochs = [...new Set(points.map(point => point.epochs).filter(Boolean))].sort((a, b) => a - b);
+const learningRates = [...new Set(points.map(point => point.lr).filter(Number.isFinite))].sort((a, b) => a - b);
 const selectedRanks = new Set();
 const selectedEpochs = new Set();
+const selectedLearningRates = new Set();
 const matchesSettings = p => (!selectedRanks.size || selectedRanks.has(p.rank))
-  && (!selectedEpochs.size || selectedEpochs.has(p.epochs));
+  && (!selectedEpochs.size || selectedEpochs.has(p.epochs))
+  && (!selectedLearningRates.size || selectedLearningRates.has(p.lr));
 const isVisible = p => enabled.has(p.method) && matchesSettings(p);
 const number = new Intl.NumberFormat("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const bounds = {
@@ -246,7 +250,7 @@ const markers = points.map(p => {
 });
 
 function visibleFrontiers() {
-  if (!selectedRanks.size && !selectedEpochs.size) return frontiers;
+  if (!selectedRanks.size && !selectedEpochs.size && !selectedLearningRates.size) return frontiers;
   const filtered = {};
   for (const method of enabled) {
     const means = points.filter(p => p.method === method && p.count === 8 && isVisible(p));
@@ -305,7 +309,7 @@ function applyFilters() {
     const available = [...new Set(points.filter(matchesSettings).map(p => methods[p.method][0]))];
     legend.textContent = available.length
       ? "Enable " + available.join(" or ") + " to see points for these filters."
-      : "No points match the selected ranks and epochs.";
+      : "No points match the selected filters.";
     return;
   }
   legend.textContent = visible.length + " points · Light markers show individual runs. Dark markers show eight-run means." +
@@ -327,12 +331,13 @@ for (const [method, [label, color]] of Object.entries(methods)) {
   });
   document.getElementById("filters").append(filter);
 }
-function addSettingFilters(group, values, selected, unit) {
+function addSettingFilters(group, values, selected, unit, format = String) {
   const buttons = new Map();
   for (const value of [null, ...values]) {
     const button = node("button", "filter rank-example mica-direct");
     button.type = "button";
-    button.setAttribute("aria-label", value === null ? "All " + unit.toLowerCase() + "s" : unit + " " + value);
+    const label = value === null ? "All" : format(value);
+    button.setAttribute("aria-label", value === null ? "All " + unit.toLowerCase() + "s" : unit + " " + label);
     button.setAttribute("aria-pressed", String(value === null));
     if (value !== null && unit === "Rank") {
       button.style.setProperty("--marker-size", rankSize(value));
@@ -341,7 +346,7 @@ function addSettingFilters(group, values, selected, unit) {
       symbol.setAttribute("aria-hidden", "true");
       button.append(symbol);
     }
-    button.append(document.createTextNode(value === null ? "All" : value));
+    button.append(document.createTextNode(label));
     buttons.set(value, button);
     button.addEventListener("click", () => {
       if (value === null) selected.clear();
@@ -358,6 +363,7 @@ function addSettingFilters(group, values, selected, unit) {
 }
 addSettingFilters("rank-key", ranks, selectedRanks, "Rank");
 addSettingFilters("epoch-key", epochs, selectedEpochs, "Epoch");
+addSettingFilters("lr-key", learningRates, selectedLearningRates, "Learning rate", lr);
 for (const [id, delta] of [["previous", -1], ["next", 1]]) {
   document.getElementById(id).addEventListener("click", () => {
     const index = (neighbors.indexOf(focusedPoint) + delta + neighbors.length) % neighbors.length;
