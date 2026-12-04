@@ -21,6 +21,12 @@ const micaRecipePost = {
   description: 'A practical recipe for choosing a MiCA adapter and tuning the trade-off between learning and retention.',
   path: 'blog/lora-without-forgetting/'
 };
+const inklingGrpoPost = {
+  title: 'Attention-only GRPO vs. teacher SFT on German law exams',
+  description: 'Adapting Hugging Face’s attention-only LoRA GRPO recipe on Inkling-2-Mini across eight controlled experiments and a 111-exam blind evaluation.',
+  path: 'blog/attention-only-grpo-german-law/',
+  date: '2026-12-04'
+};
 const toolAlpacaExplorer = buildToolAlpacaExplorer();
 const toolAlpacaExplorerUrl = `explorer.html?v=${createHash('sha256').update(toolAlpacaExplorer).digest('hex').slice(0, 12)}`;
 
@@ -121,30 +127,31 @@ function renderMathToken(expr) {
 }
 
 function inlineMd(text) {
-  // Split out inline code first so math/markdown doesn't touch code spans
-  const parts = String(text).split(/(`[^`]+`)/g);
-  return parts
-    .map((part) => {
-      if (part.startsWith('`') && part.endsWith('`')) {
-        return `<code>${escapeHtml(part.slice(1, -1))}</code>`;
+  // Stash inline code spans with placeholders so **bold `code`** spans parse cleanly
+  const codeSlots = [];
+  const withPlaceholders = String(text).replace(/`([^`]+)`/g, (_, inner) => {
+    const idx = codeSlots.length;
+    codeSlots.push(`<code>${escapeHtml(inner)}</code>`);
+    return `\u0000CODE${idx}\u0000`;
+  });
+
+  // Split math $...$
+  const mathSplit = withPlaceholders.split(/(\$[^$]+\$)/g);
+  const rendered = mathSplit
+    .map((seg) => {
+      if (seg.startsWith('$') && seg.endsWith('$')) {
+        return renderMathToken(seg.slice(1, -1));
       }
-      // Split math $...$
-      const mathSplit = part.split(/(\$[^$]+\$)/g);
-      return mathSplit
-        .map((seg) => {
-          if (seg.startsWith('$') && seg.endsWith('$')) {
-            return renderMathToken(seg.slice(1, -1));
-          }
-          let out = escapeHtml(seg);
-          out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-          out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
-          out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-          out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-          return out;
-        })
-        .join('');
+      let out = escapeHtml(seg);
+      out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+      out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      return out;
     })
     .join('');
+
+  return rendered.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeSlots[Number(idx)]);
 }
 
 function renderMarkdown(md) {
@@ -198,6 +205,16 @@ function renderMarkdown(md) {
         i++;
       }
       html.push(`<blockquote class="remark"><p>${inlineMd(qLines.join(' '))}</p></blockquote>`);
+      continue;
+    }
+
+    // Standalone image block
+    const imgMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)\s*$/);
+    if (imgMatch) {
+      const alt = escapeHtml(imgMatch[1].trim());
+      const src = escapeHtml(imgMatch[2].trim());
+      html.push(`<figure class="tech-figure"><img src="${src}" alt="${alt}" style="width: 100%; height: auto;"><figcaption>${alt}</figcaption></figure>`);
+      i++;
       continue;
     }
 
@@ -287,7 +304,7 @@ function renderMarkdown(md) {
     while (
       i < lines.length &&
       lines[i].trim() !== '' &&
-      !lines[i].match(/^(#{1,3}\s|```|---+|:::|>\s?|\s*-\s+|\d+\.\s+)/) &&
+      !lines[i].match(/^(#{1,3}\s|```|---+|:::|>\s?|\s*-\s+|\d+\.\s+|!\[[^\]]*\]\([^)]+\)\s*$)/) &&
       !(lines[i].includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|/.test(lines[i + 1]))
     ) {
       para.push(lines[i].trim());
@@ -757,6 +774,11 @@ function buildBlogIndex() {
     bodyHtml: `<section class="prose">
       <h1>Blog</h1>
       <article>
+        <h2><a href="../${inklingGrpoPost.path}">${escapeHtml(inklingGrpoPost.title)}</a></h2>
+        <p class="doc-meta"><time datetime="${inklingGrpoPost.date}">December 4, 2026</time> · Sten Rüdiger</p>
+        <p>${escapeHtml(inklingGrpoPost.description)}</p>
+      </article>
+      <article>
         <h2><a href="../${micaRecipePost.path}">${escapeHtml(micaRecipePost.title)}</a></h2>
         <p>${escapeHtml(micaRecipePost.description)}</p>
       </article>
@@ -808,6 +830,32 @@ function buildMicaRecipePost() {
           style="width: 100%; height: auto;">
       </figure>
       <div class="prose">${html}</div>
+    </article>`
+  });
+}
+
+function buildInklingGrpoPost() {
+  const { html } = renderMarkdown(fs.readFileSync(path.join(ROOT, 'docs/attention-only-grpo-german-law.md'), 'utf8'));
+  const url = `https://sr-networks.github.io/posttrain/${inklingGrpoPost.path}`;
+  return pageShell({
+    ...inklingGrpoPost,
+    activeNav: 'blog',
+    rootPrefix: '../../',
+    social: {
+      url,
+      image: `${url}inkling2-grpo-111case-showdown.png`,
+      alt: 'Comparison of Untrained Base, DS-97 SFT, and Pure-Base Attention-Only HF-GRPO across 111 paired German law exams and completion token budgets.'
+    },
+    bodyHtml: `<article class="prose-wide">
+      <h1>${escapeHtml(inklingGrpoPost.title)}</h1>
+      <p class="doc-subtitle">${escapeHtml(inklingGrpoPost.description)}</p>
+      <p class="doc-meta"><time datetime="${inklingGrpoPost.date}">December 4, 2026</time> · Sten Rüdiger</p>
+      <figure>
+        <img src="inkling2-grpo-111case-showdown.png" width="2112" height="992"
+          alt="Comparison of Untrained Base, DS-97 SFT, and Pure-Base Attention-Only HF-GRPO across 111 paired German law exams and completion token budgets."
+          style="width: 100%; height: auto;">
+      </figure>
+      <div class="prose-wide">${html}</div>
     </article>`
   });
 }
@@ -954,6 +1002,7 @@ function buildReferencesPage() {
 function buildSearchIndex() {
   const index = [
     { title: 'Overview — Post-Training of Small and Midsize Models', category: 'Compendium', url: '', excerpt: 'Abstract, economic motivation, regime mapping, and summary of 15 empirical studies.', external: false },
+    { title: inklingGrpoPost.title, category: 'Blog', url: inklingGrpoPost.path, excerpt: inklingGrpoPost.description, external: false },
     { title: toolAlpacaPost.title, category: 'Blog', url: toolAlpacaPost.path, excerpt: toolAlpacaPost.description, external: false },
     { title: micaRecipePost.title, category: 'Blog', url: micaRecipePost.path, excerpt: micaRecipePost.description, external: false },
     { title: 'Supervised Fine-Tuning and Iterative Refinement', category: 'Chapter', url: 'sft/', excerpt: 'Generalization properties, Iterative SFT (iSFT), LoRA scaling, Shadow-FT, and hallucination amplification.', external: false },
@@ -1019,6 +1068,11 @@ fs.copyFileSync(path.join(ROOT, 'src/blog/social-chart.png'), path.join(PUBLIC_D
 writeOut(`${micaRecipePost.path}index.html`, buildMicaRecipePost());
 fs.copyFileSync(path.join(ROOT, 'src/blog/mica-two-epoch-tradeoff.png'),
   path.join(PUBLIC_DIR, micaRecipePost.path, 'mica-two-epoch-tradeoff.png'));
+writeOut(`${inklingGrpoPost.path}index.html`, buildInklingGrpoPost());
+fs.copyFileSync(path.join(ROOT, 'src/blog/inkling2-grpo-111case-showdown.png'),
+  path.join(PUBLIC_DIR, inklingGrpoPost.path, 'inkling2-grpo-111case-showdown.png'));
+fs.copyFileSync(path.join(ROOT, 'src/blog/inkling2-grpo-ablations.png'),
+  path.join(PUBLIC_DIR, inklingGrpoPost.path, 'inkling2-grpo-ablations.png'));
 writeOut('case-studies/index.html', buildCaseStudiesIndex());
 caseStudies.forEach((cs, idx) => {
   writeOut(`case-studies/${cs.slug}/index.html`, buildCaseStudyDetail(cs, idx));
