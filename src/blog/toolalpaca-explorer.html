@@ -34,7 +34,7 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
 .point { display: grid; place-items: center; position: absolute; z-index: 2; width: 1.15rem; height: 1.15rem; padding: 0; border: 0; background: transparent; transform: translate(-50%,-50%); }
 .point.mean { z-index: 4; }
 .point:focus-visible, .point:hover, .point[aria-pressed=true] { z-index: 5; background: #e0edf7; border-radius: 50%; outline: 1px solid #315b79; }
-.symbol { display: inline-block; width: .64rem; aspect-ratio: 1; background: var(--method); flex: none; }
+.symbol { display: inline-block; width: .64rem; aspect-ratio: 1; background: var(--method); flex: none; scale: .5; }
 .single .symbol { background: color-mix(in srgb, var(--method) 57%, white); }
 .point[data-ranked] .symbol { width: var(--marker-size); }
 .mica-direct .symbol { clip-path: polygon(50% 0,100% 100%,0 100%); }
