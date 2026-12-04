@@ -23,7 +23,7 @@ const micaRecipePost = {
 };
 const inklingGrpoPost = {
   title: 'Attention-only GRPO vs. teacher SFT on German law exams',
-  description: 'Adapting Hugging Face’s attention-only LoRA GRPO recipe on Inkling-2-Mini across eight controlled experiments and a 111-exam blind evaluation.',
+  description: 'A 78 MB attention-only LoRA trained with pure GRPO doubles Benchathon pass rates on Inkling-2-Mini while cutting output length by 17%.',
   path: 'blog/attention-only-grpo-german-law/',
   date: '2026-12-04'
 };
@@ -843,19 +843,20 @@ function buildInklingGrpoPost() {
     rootPrefix: '../../',
     social: {
       url,
-      image: `${url}inkling2-grpo-111case-showdown.png`,
-      alt: 'Comparison of Untrained Base, DS-97 SFT, and Pure-Base Attention-Only HF-GRPO across 111 paired German law exams and completion token budgets.'
+      image: `${url}inkling2-grpo-summary.png`,
+      alt: 'Bar charts comparing exam pass rate, mean BenGER score, and median response length for Base Inkling-2-Mini, Teacher SFT (729 MB), and Attention-only GRPO (78 MB).'
     },
     bodyHtml: `<article class="prose-wide">
       <h1>${escapeHtml(inklingGrpoPost.title)}</h1>
       <p class="doc-subtitle">${escapeHtml(inklingGrpoPost.description)}</p>
       <p class="doc-meta"><time datetime="${inklingGrpoPost.date}">December 4, 2026</time> · Sten Rüdiger</p>
-      <figure>
-        <img src="inkling2-grpo-111case-showdown.png" width="2112" height="992"
-          alt="Comparison of Untrained Base, DS-97 SFT, and Pure-Base Attention-Only HF-GRPO across 111 paired German law exams and completion token budgets."
+      <figure class="tech-figure">
+        <img src="inkling2-grpo-summary.png" width="1984" height="896"
+          alt="Bar charts comparing exam pass rate, mean BenGER score, and median response length for Base Inkling-2-Mini, Teacher SFT (729 MB), and Attention-only GRPO (78 MB)."
           style="width: 100%; height: auto;">
+        <figcaption><strong>Figure 1.</strong> Comparison of unadapted <code>Inkling-2-Mini</code> (gray), a 729 MB MLP+attention LoRA fine-tuned on frontier teacher solutions (blue), and a 78 MB attention-only LoRA trained purely via GRPO with no teacher traces (teal). <strong>Panel A</strong> shows the share of German law exams scoring at least 50/100 on the 10-dimension BenGER rubric (bar height) alongside mean score (white labels inside bars) on the 15 unseen official Benchathon exams and across all 111 evaluated exams. <strong>Panel B</strong> shows median generated tokens per exam (thinking trace plus final legal opinion): Teacher SFT lengthens outputs (+4% to +22%), whereas attention-only GRPO shortens them (−12% to −17%) while matching or beating SFT.</figcaption>
       </figure>
-      <div class="prose-wide">${html}</div>
+      <div class="prose">${html}</div>
     </article>`
   });
 }
@@ -1069,10 +1070,8 @@ writeOut(`${micaRecipePost.path}index.html`, buildMicaRecipePost());
 fs.copyFileSync(path.join(ROOT, 'src/blog/mica-two-epoch-tradeoff.png'),
   path.join(PUBLIC_DIR, micaRecipePost.path, 'mica-two-epoch-tradeoff.png'));
 writeOut(`${inklingGrpoPost.path}index.html`, buildInklingGrpoPost());
-fs.copyFileSync(path.join(ROOT, 'src/blog/inkling2-grpo-111case-showdown.png'),
-  path.join(PUBLIC_DIR, inklingGrpoPost.path, 'inkling2-grpo-111case-showdown.png'));
-fs.copyFileSync(path.join(ROOT, 'src/blog/inkling2-grpo-ablations.png'),
-  path.join(PUBLIC_DIR, inklingGrpoPost.path, 'inkling2-grpo-ablations.png'));
+fs.copyFileSync(path.join(ROOT, 'src/blog/inkling2-grpo-summary.png'),
+  path.join(PUBLIC_DIR, inklingGrpoPost.path, 'inkling2-grpo-summary.png'));
 writeOut('case-studies/index.html', buildCaseStudiesIndex());
 caseStudies.forEach((cs, idx) => {
   writeOut(`case-studies/${cs.slug}/index.html`, buildCaseStudyDetail(cs, idx));
