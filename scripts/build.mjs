@@ -32,9 +32,11 @@ function buildToolAlpacaExplorer() {
     const data = JSON.parse(payload);
     data.points = data.points.filter(point => point.rank === point.alpha);
     data.frontiers = {};
+    // Each mean covers the same 97 released questions for each of eight seeds.
+    const correctAnswers = point => Math.round(point.accuracy * 97 * point.count / 100);
     for (const method of Object.keys(data.methods)) {
       const means = data.points.filter(point => point.method === method && point.count === 8);
-      means.sort((a, b) => b.accuracy - a.accuracy || b.retention - a.retention);
+      means.sort((a, b) => correctAnswers(b) - correctAnswers(a) || b.retention - a.retention);
       const frontier = [];
       for (const {accuracy, retention} of means) {
         if (!frontier.length || retention > frontier.at(-1)[1]) frontier.push([accuracy, retention]);
