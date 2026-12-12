@@ -81,7 +81,7 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
         <p class="axis-title y-title">Mean retention (%)</p>
         <div class="tip" id="tip" aria-hidden="true" hidden></div>
       </section>
-      <p class="legend" id="legend"></p>
+      <p class="legend" id="legend" aria-live="polite"></p>
       <div class="legend rank-key" id="rank-key" role="group" aria-label="Rank filters"><span>Rank</span></div>
       <div class="legend rank-key" id="epoch-key" role="group" aria-label="Epoch filters"><span>Epochs</span></div>
       <div class="legend rank-key" id="lr-key" role="group" aria-label="Learning rate filters"><span>Learning rate</span></div>
@@ -110,24 +110,31 @@ const count = document.getElementById("nearby-count");
 const enabled = new Set(Object.keys(methods));
 const ranks = [...new Set(points.map(point => point.rank).filter(Boolean))].sort((a, b) => a - b);
 const epochs = [...new Set(points.map(point => point.epochs).filter(Boolean))].sort((a, b) => a - b);
-const learningRates = [...new Set(points.map(point => point.lr).filter(Number.isFinite))].sort((a, b) => a - b);
+const extendedRate = 1e-3;
+const learningRates = [...new Set([extendedRate, ...points.map(p => p.lr).filter(Number.isFinite)])].sort((a, b) => a - b);
+const hasExtendedResults = points.some(p => p.lr === extendedRate);
 const selectedRanks = new Set();
 const selectedEpochs = new Set();
 const selectedLearningRates = new Set();
 function matchesSettings(p) {
   if (p.method === "unadapted") return true;
+  if (p.retention < retentionFloor && !(p.lr === extendedRate && selectedLearningRates.has(extendedRate))) return false;
   const matchesRank = p.method === "full-ft" || !selectedRanks.size || selectedRanks.has(p.rank);
   return matchesRank && (!selectedEpochs.size || selectedEpochs.has(p.epochs))
     && (!selectedLearningRates.size || selectedLearningRates.has(p.lr));
 }
 const isVisible = p => enabled.has(p.method) && matchesSettings(p);
 const number = new Intl.NumberFormat("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
-const bounds = {
-  left: Math.floor(Math.min(...points.map(p => p.accuracy)) / 5) * 5 - .7,
-  right: Math.max(...points.map(p => p.accuracy)) + 1.4,
-  bottom: Math.min(...points.map(p => p.retention)) - .65,
-  top: Math.max(...points.map(p => p.retention)) + .55
-};
+function chartBounds(data) {
+  return {
+    left: Math.floor(Math.min(...data.map(p => p.accuracy)) / 5) * 5 - .7,
+    right: Math.max(...data.map(p => p.accuracy)) + 1.4,
+    bottom: Math.min(...data.map(p => p.retention)) - .65,
+    top: Math.max(...data.map(p => p.retention)) + .55
+  };
+}
+const defaultBounds = chartBounds(points.filter(p => p.retention >= retentionFloor));
+let bounds = defaultBounds;
 let focusedPoint = null;
 let pinnedPoint = null;
 let neighbors = [];
@@ -222,8 +229,16 @@ function ticks(start, end, step, axis) {
     area.append(grid, tick);
   }
 }
-ticks(bounds.left, bounds.right, 5, "x");
-ticks(bounds.bottom, bounds.top, 2, "y");
+function updateAxes() {
+  const next = selectedLearningRates.has(extendedRate)
+    ? chartBounds(points.filter(p => p.retention >= retentionFloor || isVisible(p))) : defaultBounds;
+  if (bounds === next && area.querySelector(".tick")) return;
+  bounds = next;
+  area.querySelectorAll(".gridline, .tick").forEach(element => element.remove());
+  ticks(bounds.left, bounds.right, 5, "x");
+  ticks(bounds.bottom, bounds.top, bounds.top - bounds.bottom > 18 ? 5 : 2, "y");
+  markers.forEach(marker => mark(marker, marker.point));
+}
 
 const markers = points.map(p => {
   const marker = node("button", ["point", p.method, p.count === 1 ? "single" : p.count > 1 ? "mean" : ""].join(" "));
@@ -242,7 +257,6 @@ const markers = points.map(p => {
       (p.rank === null ? "" : ", Rank " + p.rank + ", Alpha " + p.alpha) : ""));
   marker.setAttribute("aria-pressed", "false");
   marker.append(node("span", "symbol"));
-  mark(marker, p);
   marker.addEventListener("mouseenter", () => hover(marker, p));
   marker.addEventListener("focus", () => hover(marker, p));
   marker.addEventListener("mouseleave", leave);
@@ -257,7 +271,8 @@ function visibleFrontiers() {
   const filtered = {};
   for (const method of enabled) {
     const means = points.filter(p => p.method === method && p.count === 8 && isVisible(p));
-    means.sort((a, b) => b.accuracy - a.accuracy || b.retention - a.retention);
+    const correct = p => Math.round(p.accuracy * 97 * p.count / 100);
+    means.sort((a, b) => correct(b) - correct(a) || b.retention - a.retention);
     let bestRetention = -Infinity;
     const curve = [];
     for (const p of means) {
@@ -295,6 +310,7 @@ new ResizeObserver(drawFrontiers).observe(area);
 
 const legend = document.getElementById("legend");
 function applyFilters() {
+  updateAxes();
   markers.forEach(marker => { marker.hidden = !isVisible(marker.point); });
   if (pinnedPoint && !isVisible(pinnedPoint)) pinnedPoint = null;
   if (pinnedPoint) {
@@ -308,16 +324,24 @@ function applyFilters() {
   }
   const hasCurves = drawFrontiers();
   const visible = points.filter(isVisible);
-  if (!visible.length) {
-    const available = [...new Set(points.filter(matchesSettings).map(p => methods[p.method][0]))];
+  if (!visible.some(p => p.count)) {
+    const available = [...new Set(points.filter(p => p.count && matchesSettings(p)).map(p => methods[p.method][0]))];
+    if (selectedLearningRates.size === 1 && selectedLearningRates.has(extendedRate) && !hasExtendedResults) {
+      legend.textContent = "No verified results at 1e-3 yet." +
+        (visible.length ? " The diamond shows unadapted Instruct." : "");
+      return;
+    }
     legend.textContent = available.length
       ? "Enable " + available.join(" or ") + " to see points for these filters."
-      : "No points match the selected filters.";
+      : "No training runs match the selected filters.";
     return;
   }
   legend.textContent = visible.length + " points · Light markers show individual runs. Dark markers show eight-run means." +
     (hasCurves ? " · Pareto curves connect nondominated eight-run means" : "") +
-    " · The chart shows retention of " + retentionFloor + "% and above.";
+    (selectedLearningRates.has(extendedRate)
+      ? (hasExtendedResults ? " · All retention scores are shown for 1e-3." : " · No verified results at 1e-3 yet.")
+      : " · The chart shows retention of " + retentionFloor + "% and above." +
+        (points.some(p => p.lr === extendedRate && p.retention < retentionFloor) ? " Select 1e-3 to include its lower scores." : ""));
 }
 
 for (const [method, [label, color]] of Object.entries(methods)) {

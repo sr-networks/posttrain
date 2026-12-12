@@ -41,7 +41,8 @@ function buildToolAlpacaExplorer() {
     // Each mean covers the same 97 released questions for each of eight seeds.
     const correctAnswers = point => Math.round(point.accuracy * 97 * point.count / 100);
     for (const method of Object.keys(data.methods)) {
-      const means = data.points.filter(point => point.method === method && point.count === 8);
+      const means = data.points.filter(point => point.method === method && point.count === 8 &&
+        point.retention >= data.retentionFloor);
       means.sort((a, b) => correctAnswers(b) - correctAnswers(a) || b.retention - a.retention);
       const frontier = [];
       for (const {accuracy, retention} of means) {
