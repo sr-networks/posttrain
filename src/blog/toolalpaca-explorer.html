@@ -33,7 +33,9 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
 .y-tick { right: calc(100% + .52rem); transform: translateY(-50%); }
 .point { display: grid; place-items: center; position: absolute; z-index: 2; width: 1.15rem; height: 1.15rem; padding: 0; border: 0; background: transparent; transform: translate(-50%,-50%); }
 .point.mean { z-index: 4; }
-.point:focus-visible, .point:hover, .point[aria-pressed=true] { z-index: 5; background: #e0edf7; border-radius: 50%; outline: 1px solid #315b79; }
+.point:where(.mica-direct, .paired-direct) { z-index: 5; }
+.point.mean:where(.mica-direct, .paired-direct) { z-index: 6; }
+.point:focus-visible, .point:hover, .point[aria-pressed=true] { z-index: 7; background: #e0edf7; border-radius: 50%; outline: 1px solid #315b79; }
 .symbol { display: inline-block; width: .64rem; aspect-ratio: 1; background: var(--method); flex: none; scale: .5; }
 .single .symbol { background: color-mix(in srgb, var(--method) 57%, white); }
 .point[data-ranked] .symbol { width: var(--marker-size); }
@@ -62,7 +64,7 @@ button:focus-visible { outline: 2px solid #1468a1; outline-offset: 3px; }
 .nearby { margin-top: .75rem; display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
 .nearby button { background: #f3f7fa; border: 1px solid #a7b7c4; border-radius: .35rem; padding: .24rem .45rem; font-size: .8rem; }
 .nearby[hidden], .tip[hidden], .point[hidden] { display: none; }
-.tip { position: absolute; z-index: 6; pointer-events: none; background: #152737; color: white; border-radius: .42rem; padding: .48rem .65rem; font-size: .78rem; max-width: 17rem; box-shadow: 0 2px 8px #101b2e36; }
+.tip { position: absolute; z-index: 8; pointer-events: none; background: #152737; color: white; border-radius: .42rem; padding: .48rem .65rem; font-size: .78rem; max-width: 17rem; box-shadow: 0 2px 8px #101b2e36; }
 .tip strong { display: block; font-size: .84rem; }
 @media (max-width: 53rem) { .layout { grid-template-columns: 1fr; } .chart { height: 26rem; } }
 @media (max-width: 30rem) { .chart { height: 23rem; } .area { inset: 1.3rem .95rem 3.6rem 3.8rem; } .x-title { left: 3.8rem; right: .95rem; } .y-title { left: .24rem; } }
