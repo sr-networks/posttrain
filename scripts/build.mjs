@@ -27,8 +27,16 @@ const inklingGrpoPost = {
   path: 'blog/attention-only-grpo-german-law/',
   date: '2026-12-04'
 };
+const intelligenceVsSizePost = {
+  title: 'Intelligence vs. model size across open-weight LLMs (including K2 Horizon)',
+  description: 'Interactive scatter plot of 58 parameter-disclosed models on the Artificial Analysis Intelligence Index v5.0.2—comparing total vs. active parameters, Pareto frontiers, and the six-model K2 Horizon family.',
+  path: 'blog/intelligence-vs-model-size/',
+  date: '2026-12-17'
+};
 const toolAlpacaExplorer = buildToolAlpacaExplorer();
 const toolAlpacaExplorerUrl = `explorer.html?v=${createHash('sha256').update(toolAlpacaExplorer).digest('hex').slice(0, 12)}`;
+const intelligenceVsSizeExplorer = fs.readFileSync(path.join(ROOT, 'src/blog/intelligence-vs-size-explorer.html'), 'utf8');
+const intelligenceVsSizeExplorerUrl = `explorer.html?v=${createHash('sha256').update(intelligenceVsSizeExplorer).digest('hex').slice(0, 12)}`;
 
 function buildToolAlpacaExplorer() {
   const source = fs.readFileSync(path.join(ROOT, 'src/blog/toolalpaca-explorer.html'), 'utf8');
@@ -775,6 +783,11 @@ function buildBlogIndex() {
     bodyHtml: `<section class="prose">
       <h1>Blog</h1>
       <article>
+        <h2><a href="../${intelligenceVsSizePost.path}">${escapeHtml(intelligenceVsSizePost.title)}</a></h2>
+        <p class="doc-meta"><time datetime="${intelligenceVsSizePost.date}">December 17, 2026</time> · Sten Rüdiger</p>
+        <p>${escapeHtml(intelligenceVsSizePost.description)}</p>
+      </article>
+      <article>
         <h2><a href="../${inklingGrpoPost.path}">${escapeHtml(inklingGrpoPost.title)}</a></h2>
         <p class="doc-meta"><time datetime="${inklingGrpoPost.date}">December 4, 2026</time> · Sten Rüdiger</p>
         <p>${escapeHtml(inklingGrpoPost.description)}</p>
@@ -789,6 +802,23 @@ function buildBlogIndex() {
         <p>${escapeHtml(toolAlpacaPost.description)}</p>
       </article>
     </section>`
+  });
+}
+
+function buildIntelligenceVsSizePost() {
+  const { html } = renderMarkdown(fs.readFileSync(path.join(ROOT, 'docs/intelligence-vs-model-size.md'), 'utf8'));
+  return pageShell({
+    ...intelligenceVsSizePost,
+    activeNav: 'blog',
+    rootPrefix: '../../',
+    bodyHtml: `<article class="prose-wide">
+      <h1>${escapeHtml(intelligenceVsSizePost.title)}</h1>
+      <p class="doc-subtitle">${escapeHtml(intelligenceVsSizePost.description)}</p>
+      <p class="doc-meta"><time datetime="${intelligenceVsSizePost.date}">December 17, 2026</time> · Sten Rüdiger</p>
+      <iframe class="blog-chart" src="${intelligenceVsSizeExplorerUrl}" title="Interactive Artificial Analysis Intelligence Index versus model size chart" scrolling="no"></iframe>
+      <p><a href="${intelligenceVsSizeExplorerUrl}">Open the full-width chart</a></p>
+      <div class="prose">${html}</div>
+    </article>`
   });
 }
 
@@ -1004,6 +1034,7 @@ function buildReferencesPage() {
 function buildSearchIndex() {
   const index = [
     { title: 'Overview — Post-Training of Small and Midsize Models', category: 'Compendium', url: '', excerpt: 'Abstract, economic motivation, regime mapping, and summary of 15 empirical studies.', external: false },
+    { title: intelligenceVsSizePost.title, category: 'Blog', url: intelligenceVsSizePost.path, excerpt: intelligenceVsSizePost.description, external: false },
     { title: inklingGrpoPost.title, category: 'Blog', url: inklingGrpoPost.path, excerpt: inklingGrpoPost.description, external: false },
     { title: toolAlpacaPost.title, category: 'Blog', url: toolAlpacaPost.path, excerpt: toolAlpacaPost.description, external: false },
     { title: micaRecipePost.title, category: 'Blog', url: micaRecipePost.path, excerpt: micaRecipePost.description, external: false },
@@ -1064,6 +1095,8 @@ fs.copyFileSync(path.join(ROOT, 'src/app.js'), path.join(PUBLIC_DIR, 'assets/app
 
 writeOut('index.html', buildHomePage());
 writeOut('blog/index.html', buildBlogIndex());
+writeOut(`${intelligenceVsSizePost.path}index.html`, buildIntelligenceVsSizePost());
+writeOut(`${intelligenceVsSizePost.path}explorer.html`, intelligenceVsSizeExplorer);
 writeOut(`${toolAlpacaPost.path}index.html`, buildToolAlpacaPost());
 writeOut(`${toolAlpacaPost.path}explorer.html`, toolAlpacaExplorer);
 fs.copyFileSync(path.join(ROOT, 'src/blog/social-chart.png'), path.join(PUBLIC_DIR, toolAlpacaPost.path, 'social-chart.png'));
